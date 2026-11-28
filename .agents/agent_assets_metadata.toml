@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "1WzgnwRixFWrdqlJggtPo"
+uri = "file://generated-artifacts/release-demo-desktop.jpg"
+type = "image"
+title = "Life’s Assistant review preview"
+description = "Desktop view of the isolated fictional demo. Open the running app in Preview to try it; live services are not configured."
+logical_id = "88de3af4-1b72-4e52-86d9-268a5e3c5770"
+content_hash = "sha256:bd32398c480ad29f61d5bf5585313a1d599ace7fc1673bfeb6b1a128cdadaaca"
+size = 100953
+mtime_ms = 1795907740789
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:45ca9e64-a86e-4cd7-b6be-fff1c6d6bce0/88de3af4-1b72-4e52-86d9-268a5e3c5770/d4df074b-0e9d-4fb0-9d8d-b6a512103f62"
+storage_version_token = "1795907887634631"
+content_type = "image/jpeg"

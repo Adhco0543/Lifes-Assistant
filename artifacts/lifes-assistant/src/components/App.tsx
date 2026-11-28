@@ -1,5 +1,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import AdvancedConversationalChat from './AdvancedConversationalChat';
 import MaterialEstimator from './MaterialEstimator';
 import Progressiveonboarding from './Progressiveonboarding';
@@ -97,14 +98,33 @@ export const App: React.FC = () => {
   const [businessType, setBusinessType] = useState('business');
   const [businessName, setBusinessName] = useState('My Workspace');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const drawer = document.getElementById('workspace-navigation');
+    const focusable = () => Array.from(drawer?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled)') || []);
+    focusable()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setSidebarOpen(false); }
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      const target = event.shiftKey ? items.at(-1) : items[0];
+      if ((event.shiftKey && document.activeElement === items[0]) || (!event.shiftKey && document.activeElement === items.at(-1))) {
+        event.preventDefault();
+        target?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
+  }, [sidebarOpen]);
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
-  const [radarCount, setRadarCount] = useState(0);
-
-  const currentUser = firebaseBackend.getCurrentUser();
+  const [radarCount, setRadarCount] = useState<number | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
 
   const loadProfile = useCallback(async (targetUserId: string) => {
     try {
       const userPreferences = await getUserProfile(targetUserId);
+      if (firebaseBackend.getCurrentUser()?.uid !== targetUserId) return;
       if (!userPreferences || (userPreferences.mode !== 'everyday' && userPreferences.mode !== 'business' && userPreferences.mode !== 'mix')) {
         window.history.replaceState(null, '', '/onboarding');
         setCurrentView('onboarding');
@@ -119,6 +139,7 @@ export const App: React.FC = () => {
       setCurrentView('home');
 
       const cloudProfile = await firebaseBackend.getLatestDraft('workspace-profile');
+      if (firebaseBackend.getCurrentUser()?.uid !== targetUserId) return;
       if (cloudProfile?.businessName) {
         const nextBusinessName = String(cloudProfile.businessName);
         const nextBusinessType = String(cloudProfile.businessType || 'business');
@@ -148,6 +169,7 @@ export const App: React.FC = () => {
       console.warn('Cloud workspace profile unavailable, checking local fallback:', error);
     }
 
+    if (firebaseBackend.getCurrentUser()?.uid !== targetUserId) return;
     const profile = businessProfileManager.loadProfile(targetUserId);
     if (!profile) {
       // A read error is not evidence that onboarding is incomplete.
@@ -161,32 +183,48 @@ export const App: React.FC = () => {
     setCurrentView('home');
   }, []);
 
-  const hydrate = useCallback(async () => {
-    try {
-      await firebaseBackend.initialize();
-      const user = await firebaseBackend.waitForCurrentUser();
-
-      if (user) {
-        setIsAuthenticated(true);
-        await loadProfile(user.uid);
-      } else {
+  useEffect(() => {
+    let active = true;
+    let generation = 0;
+    let unsubscribe = () => {};
+    void firebaseBackend.initialize().then(() => {
+      if (!active) return;
+      const auth = firebaseBackend.getAuth();
+      if (!auth) {
         setIsAuthenticated(false);
+        setIsLoading(false);
+        return;
       }
-    } catch (error) {
-      console.error('Error hydrating app:', error);
-      setIsAuthenticated(false);
-    } finally {
-      setIsLoading(false);
-    }
+      unsubscribe = onAuthStateChanged(auth, async (user) => {
+        const current = ++generation;
+        if (!active) return;
+        setCurrentUser(user);
+        setRadarCount(null);
+        setSidebarOpen(false);
+        setBusinessName('My Workspace');
+        setBusinessType('business');
+        setIsAuthenticated(Boolean(user));
+        setIsLoading(Boolean(user));
+        if (!user) { setCurrentView('home'); return; }
+        try { await loadProfile(user.uid); }
+        finally {
+          if (active && current === generation) setIsLoading(false);
+        }
+      }, () => {
+        if (!active) return;
+        setCurrentUser(null);
+        setIsAuthenticated(false);
+        setIsLoading(false);
+      });
+    }).catch(() => {
+      if (active) { setIsAuthenticated(false); setIsLoading(false); }
+    });
+    return () => { active = false; generation++; unsubscribe(); };
   }, [loadProfile]);
 
   useEffect(() => {
-    hydrate();
-  }, [hydrate]);
-
-  useEffect(() => {
     if (!isAuthenticated) {
-      setRadarCount(0);
+      setRadarCount(null);
       return;
     }
 
@@ -214,8 +252,12 @@ export const App: React.FC = () => {
     const connect = async () => {
       try {
         await firebaseBackend.initialize();
-        updateCount(await firebaseBackend.getOpenLoops(50));
-        unsubscribe = firebaseBackend.onOpenLoopsChange(updateCount);
+        const loops = await firebaseBackend.getOpenLoops(50);
+        if (!mounted) return;
+        updateCount(loops);
+        unsubscribe = firebaseBackend.onOpenLoopsChange(updateCount, () => {
+          if (mounted) setRadarCount(null);
+        });
       } catch (error) {
         console.warn('Could not subscribe to Life Radar count:', error);
       }
@@ -229,10 +271,8 @@ export const App: React.FC = () => {
     };
   }, [isAuthenticated, currentUser?.uid]);
 
-  const handleAuthSuccess = useCallback(async () => {
-    setIsLoading(true);
-    await hydrate();
-  }, [hydrate]);
+  // The auth observer owns hydration, including sign-out from another tab.
+  const handleAuthSuccess = useCallback(async () => {}, []);
 
   const navigate = useCallback((view: string) => {
     const nextView = view as ViewType;
@@ -379,7 +419,7 @@ export const App: React.FC = () => {
     <>
       <GlobalRadarScanner userId={effectiveUserId} />
       <div className="shell">
-      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+      <aside id="workspace-navigation" aria-label="Workspace navigation" role={sidebarOpen ? 'dialog' : undefined} aria-modal={sidebarOpen ? true : undefined} className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <button className="brand" onClick={() => navigate('home')} aria-label="Life's Assistant home">
           <div className="brand-mark">✦</div>
           <div className="brand-copy">
@@ -409,7 +449,7 @@ export const App: React.FC = () => {
             >
               <span className="nav-icon">{item.icon}</span>
               <span>{item.label}</span>
-              {item.id === 'radar' && radarCount > 0 && (
+              {item.id === 'radar' && radarCount !== null && radarCount > 0 && (
                 <span className="radar-badge">{radarCount > 99 ? '99+' : radarCount}</span>
               )}
             </button>
@@ -467,7 +507,7 @@ export const App: React.FC = () => {
         <button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close menu" />
       )}
 
-      <main className="main">
+      <main className="main" inert={sidebarOpen ? true : undefined}>
         <header className="topbar">
           {currentView === 'chat' && (
             <button
@@ -479,7 +519,7 @@ export const App: React.FC = () => {
               <span aria-hidden="true">←</span> Dashboard
             </button>
           )}
-          <button className="menu-btn" onClick={() => setSidebarOpen(true)} aria-label="Open menu">☰</button>
+          <button className="menu-btn" onClick={() => setSidebarOpen(true)} aria-label="Open menu" aria-expanded={sidebarOpen} aria-controls="workspace-navigation">☰</button>
           <div className="topbar-copy">
             <div className="topbar-title">{activeLabel}</div>
             <div className="topbar-subtitle">{businessName}</div>
@@ -487,7 +527,7 @@ export const App: React.FC = () => {
           <div className="beta-pill"><span /> Release candidate</div>
         </header>
 
-        <section className="content">
+        <section className="content" key={effectiveUserId}>
           {currentView === 'home' && (
             <LifeAssistantHome
               displayName={currentUser?.displayName || undefined}
@@ -537,7 +577,7 @@ export const App: React.FC = () => {
           color: #f4f4f4;
         }
         .boot-mark { font-size: 2rem; }
-        .boot-text { font-size: .92rem; color: #8e8e8e; }
+        .boot-text { font-size: .92rem; color: #b4b4b4; }
         .shell {
           min-height: 100vh;
           min-height: 100dvh;
@@ -587,7 +627,7 @@ export const App: React.FC = () => {
         }
         .brand-copy { min-width: 0; }
         .brand-title { font-weight: 680; font-size: .92rem; color: #f5f5f5; }
-        .brand-subtitle { color: #707070; font-size: .69rem; margin-top: 2px; }
+        .brand-subtitle { color: #a3a3a3; font-size: .69rem; margin-top: 2px; }
         .new-chat, .nav-item, .logout-btn, .section-toggle {
           width: 100%;
           border: 0;
@@ -598,7 +638,7 @@ export const App: React.FC = () => {
           text-align: left;
         }
         .new-chat {
-          min-height: 43px;
+          min-height: 46px;
           display: flex;
           align-items: center;
           gap: 9px;
@@ -624,9 +664,9 @@ export const App: React.FC = () => {
           display: flex;
           align-items: center;
           padding: 0 8px;
-          color: #626262;
+          color: #9a9a9a;
           letter-spacing: .11em;
-          font-size: .61rem;
+          font-size: .66rem;
           font-weight: 700;
         }
         .section-toggle { justify-content: space-between; }
@@ -634,20 +674,20 @@ export const App: React.FC = () => {
         .chevron.open { transform: rotate(90deg); }
         .submenu { display: grid; gap: 1px; }
         .nav-item {
-          min-height: 39px;
+          min-height: 44px;
           display: flex;
           align-items: center;
-          gap: 9px;
-          padding: 0 9px;
-          font-size: .82rem;
+          gap: 10px;
+          padding: 0 10px;
+          font-size: .86rem;
         }
-        .nav-item.active { background: #2a2a2a; color: #fff; }
-        .submenu-item { color: #aaa; }
+        .nav-item.active { background: #2c2c2c; color: #fff; box-shadow: inset 2px 0 0 #e8e8e8; }
+        .submenu-item { color: #c4c4c4; }
         .nav-icon {
           width: 21px;
           display: inline-grid;
           place-items: center;
-          color: #8a8a8a;
+          color: #a8a8a8;
           font-size: .8rem;
         }
         .nav-item.active .nav-icon { color: #e8e8e8; }
@@ -661,7 +701,7 @@ export const App: React.FC = () => {
           place-items: center;
           background: #5d4932;
           color: #ead7ae;
-          font-size: .57rem;
+          font-size: .64rem;
           font-weight: 800;
         }
         .sidebar-spacer { flex: 1; }
@@ -686,9 +726,15 @@ export const App: React.FC = () => {
         }
         .account-copy { min-width: 0; }
         .account-name { font-size: .78rem; color: #e1e1e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .account-email { font-size: .65rem; color: #686868; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .account-email { font-size: .7rem; color: #a0a0a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .account-state { width: 7px; height: 7px; border-radius: 50%; background: #63d297; }
-        .logout-btn { min-height: 34px; padding: 0 9px; color: #727272; font-size: .72rem; }
+        .logout-btn { min-height: 44px; padding: 0 10px; color: #b4b4b4; font-size: .8rem; }
+        .section-toggle { min-height: 44px; }
+        .brand:focus-visible, .new-chat:focus-visible, .nav-item:focus-visible, .logout-btn:focus-visible,
+        .section-toggle:focus-visible, .chat-exit-topbar:focus-visible, .menu-btn:focus-visible {
+          outline: 2px solid #f0f0f0; outline-offset: -2px;
+        }
+        .scrim:focus-visible { outline: none; }
         .main {
           min-width: 0;
           flex: 1;
@@ -699,7 +745,7 @@ export const App: React.FC = () => {
           background: #212121;
         }
         .topbar {
-          height: 56px;
+          height: 60px;
           flex-shrink: 0;
           display: flex;
           align-items: center;
@@ -714,7 +760,7 @@ export const App: React.FC = () => {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          min-height: 38px;
+          min-height: 44px;
           padding: 0 12px;
           border: 1px solid #505050;
           border-radius: 9px;
@@ -731,14 +777,14 @@ export const App: React.FC = () => {
           background: transparent;
           color: #d6d6d6;
           font-size: 1rem;
-          width: 38px;
-          height: 38px;
+          width: 44px;
+          height: 44px;
           border-radius: 9px;
           cursor: pointer;
         }
         .topbar-copy { min-width: 0; }
-        .topbar-title { font-size: .82rem; font-weight: 650; }
-        .topbar-subtitle { color: #6f6f6f; font-size: .64rem; margin-top: 1px; }
+        .topbar-title { font-size: .92rem; font-weight: 650; color: #f2f2f2; }
+        .topbar-subtitle { color: #a3a3a3; font-size: .72rem; margin-top: 1px; }
         .beta-pill {
           margin-left: auto;
           display: flex;
@@ -747,12 +793,19 @@ export const App: React.FC = () => {
           padding: 4px 8px;
           border-radius: 999px;
           border: 1px solid #363636;
-          color: #898989;
-          font-size: .66rem;
+          color: #b8b8b8;
+          font-size: .7rem;
         }
         .beta-pill span { width: 6px; height: 6px; border-radius: 50%; background: #63d297; }
         .content { flex: 1; min-height: 0; overflow: hidden; position: relative; }
         .scrim { display: none; }
+        @media (prefers-reduced-motion: reduce) {
+          .sidebar, .chevron { transition: none !important; }
+        }
+        @media (max-width: 480px) {
+          .topbar { padding: 0 10px; gap: 8px; }
+          .beta-pill { display: none; }
+        }
         @media (max-width: 820px) {
           .sidebar {
             position: fixed;
@@ -760,11 +813,12 @@ export const App: React.FC = () => {
             width: min(270px, calc(100vw - 24px));
             min-width: 0;
             top: 0;
+            visibility: hidden;
             transform: translateX(-101%);
             transition: transform 180ms ease;
             box-shadow: 12px 0 30px rgba(0,0,0,.4);
           }
-          .sidebar.open { transform: translateX(0); }
+          .sidebar.open { visibility: visible; transform: translateX(0); }
           .menu-btn { display: grid; place-items: center; }
           .scrim {
             display: block;

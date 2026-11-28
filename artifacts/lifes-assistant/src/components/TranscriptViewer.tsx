@@ -46,8 +46,14 @@ export function TranscriptViewer({
     setIsEditing(false);
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(editedText || transcript.text);
+  const [copyStatus, setCopyStatus] = useState("");
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(transcript.text);
+      setCopyStatus("Transcript copied.");
+    } catch {
+      setCopyStatus("Clipboard unavailable. Select the transcript text to copy it manually.");
+    }
   };
 
   const handleHighlight = (color: string) => {
@@ -116,6 +122,7 @@ export function TranscriptViewer({
         )}
       </div>
 
+      {copyStatus && <p role="status">{copyStatus}</p>}
       {isEditing ? (
         <div className="editor-mode">
           <textarea
@@ -212,7 +219,7 @@ export function TranscriptViewer({
                   ✏️ Edit
                 </button>
               )}
-              <button className="btn btn-secondary" onClick={handleCopy}>
+              <button className="btn btn-secondary" onClick={() => void handleCopy()}>
                 📋 Copy
               </button>
               {onDelete && (

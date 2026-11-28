@@ -1,4 +1,5 @@
 import { firebaseBackend, type OpenLoop } from './firebaseBackend';
+import { queueAssistantPrompt } from './assistantPrompt';
 import { suggestedRadarView } from './lifePreferences';
 
 // "Handle it" on a Life Radar item should drop the user into the right tool with
@@ -33,7 +34,7 @@ export type RadarHandoffResult = {
   mode: 'working-draft' | 'saved-record' | 'context' | 'none';
 };
 
-async function clearHandoff(kind: 'handoff-quote' | 'handoff-email', localKey: 'quote_draft' | 'email_draft'): Promise<void> {
+async function clearHandoff(kind: 'handoff-quote' | 'handoff-email', localKey: string): Promise<void> {
   try { localStorage.removeItem(localKey); } catch { /* storage unavailable */ }
   await firebaseBackend.saveDraft(kind, { consumedAt: Date.now() }).catch(() => undefined);
 }
@@ -51,7 +52,7 @@ export async function prepareRadarHandoff(loop: OpenLoop, userId: string): Promi
 
   if (view === 'quotes') {
     if (loop.source === 'workspace-draft' && WORKING_DRAFT_IDS.has(sourceId)) {
-      await clearHandoff('handoff-quote', 'quote_draft');
+      await clearHandoff('handoff-quote', 'quote_draft:' + userId);
       return { view, mode: 'working-draft' };
     }
 
@@ -68,7 +69,7 @@ export async function prepareRadarHandoff(loop: OpenLoop, userId: string): Promi
           sourceOpenLoopId: loop.id,
           updatedAt: Date.now(),
         };
-        try { localStorage.setItem('quote_draft', JSON.stringify(draft)); } catch { /* ignore */ }
+        try { localStorage.setItem('quote_draft:' + userId, JSON.stringify(draft)); } catch { /* ignore */ }
         await firebaseBackend.saveDraft('handoff-quote', draft).catch(() => undefined);
         return { view, mode: 'saved-record' };
       }
@@ -80,14 +81,14 @@ export async function prepareRadarHandoff(loop: OpenLoop, userId: string): Promi
       sourceOpenLoopId: loop.id,
       updatedAt: Date.now(),
     };
-    try { localStorage.setItem('quote_draft', JSON.stringify(draft)); } catch { /* ignore */ }
+    try { localStorage.setItem('quote_draft:' + userId, JSON.stringify(draft)); } catch { /* ignore */ }
     await firebaseBackend.saveDraft('handoff-quote', draft).catch(() => undefined);
     return { view, mode: 'context' };
   }
 
   if (view === 'email') {
     if (loop.source === 'workspace-draft' && WORKING_DRAFT_IDS.has(sourceId)) {
-      await clearHandoff('handoff-email', 'email_draft');
+      await clearHandoff('handoff-email', 'email_draft:' + userId);
       return { view, mode: 'working-draft' };
     }
     const draft = {
@@ -95,13 +96,13 @@ export async function prepareRadarHandoff(loop: OpenLoop, userId: string): Promi
       sourceOpenLoopId: loop.id,
       updatedAt: Date.now(),
     };
-    try { localStorage.setItem('email_draft', JSON.stringify(draft)); } catch { /* ignore */ }
+    try { localStorage.setItem('email_draft:' + userId, JSON.stringify(draft)); } catch { /* ignore */ }
     await firebaseBackend.saveDraft('handoff-email', draft).catch(() => undefined);
     return { view, mode: 'context' };
   }
 
   if (view === 'chat') {
-    try { localStorage.setItem('assistant_launch_prompt:' + userId, context); } catch { /* ignore */ }
+    queueAssistantPrompt(userId, context);
     return { view, mode: 'context' };
   }
 

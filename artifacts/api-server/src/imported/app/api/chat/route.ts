@@ -246,7 +246,7 @@ export async function POST(req: Request) {
         : "Do not rely on prior conversation history beyond the current request.",
       "Help with work, planning, quotes, notes, email drafts, reminders, research plans, and everyday organization.",
       "Never claim you sent an email, placed an order, changed a calendar, spent money, contacted someone, or completed another external action unless a connected tool result explicitly confirms it.",
-      "For consequential external actions, prepare the action and require the user\'s approval before execution.",
+      "For consequential external actions, prepare the action and require the user's approval before execution.",
       toolsEnabled ? TOOL_INSTRUCTIONS : "",
       "If information is uncertain, say so rather than inventing facts.",
       "When asked about prior conversations, use the saved transcript evidence below and distinguish exact retrieved text from inference. Never claim you saw an entire conversation if the supplied transcript says content was omitted.",

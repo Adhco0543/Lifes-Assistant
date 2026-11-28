@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { firebaseBackend } from '../lib/firebaseBackend';
+import { buildWorkspaceBrief } from '../lib/focusBrief';
 
 type RecordLike = Record<string, unknown>;
 
@@ -9,7 +10,8 @@ export default function FocusBrief() {
   const [status, setStatus] = useState('Build a brief from your saved workspace.');
   const [loading, setLoading] = useState(false);
 
-  const buildBrief = async () => {
+  const buildBrief = async (refineWithAI = false) => {
+    if (loading) return;
     setLoading(true);
     setStatus('Reading your workspace…');
 
@@ -17,8 +19,17 @@ export default function FocusBrief() {
       const user = firebaseBackend.getCurrentUser();
       if (!user) throw new Error('You need to be signed in.');
 
-      const records = await firebaseBackend.getRecentBusinessRecords(80);
-      const events = await firebaseBackend.getRecentEvents(30);
+      const [records, events, loops] = await Promise.all([
+        firebaseBackend.getRecentBusinessRecords(80),
+        firebaseBackend.getRecentEvents(30),
+        firebaseBackend.getOpenLoops(100),
+      ]);
+      const workspaceBrief = buildWorkspaceBrief(records, loops);
+      setBrief(workspaceBrief);
+      if (!refineWithAI) {
+        setStatus('Daily brief ready from saved workspace evidence. Nothing was sent or changed.');
+        return;
+      }
 
       const usefulRecords = records
         .filter((record) => ['project', 'task', 'note', 'quote', 'material-estimate'].includes(String(record.kind || '')))
@@ -36,9 +47,8 @@ export default function FocusBrief() {
         data: event.data,
       }));
 
-      if (usefulRecords.length === 0 && recentEvents.length === 0) {
-        setBrief('');
-        setStatus('There is not enough saved workspace activity to build a useful brief yet.');
+      if (usefulRecords.length === 0 && recentEvents.length === 0 && loops.length === 0) {
+        setStatus('Your daily brief is ready. Add saved work before requesting AI refinement.');
         return;
       }
 
@@ -57,7 +67,7 @@ export default function FocusBrief() {
             'Use these sections: What matters now, Follow-ups, Risks or loose ends, Next 3 actions. ' +
             'Do not invent deadlines, people, money, or events that are not in the context. ' +
             'Workspace context: ' +
-            JSON.stringify({ records: usefulRecords, events: recentEvents }),
+            JSON.stringify({ records: usefulRecords, events: recentEvents, openLoops: loops }),
           businessContext: 'focus-brief',
           chatbotName: "Life's Assistant",
           memoryEnabled: false,
@@ -68,6 +78,9 @@ export default function FocusBrief() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(data?.error || data?.message || 'The brief could not be generated.');
+      }
+      if (data?.provider === 'local') {
+        throw new Error('AI refinement is unavailable. Your workspace-grounded daily brief is still shown.');
       }
 
       const text = String(data?.message || '').trim();
@@ -117,8 +130,11 @@ export default function FocusBrief() {
               Life&apos;s Assistant reads your saved work, finds the loose ends, and produces a short brief grounded only in what is actually in your workspace.
             </p>
           </div>
-          <button className="build" onClick={buildBrief} disabled={loading}>
+          <button className="build" onClick={() => void buildBrief()} disabled={loading}>
             {loading ? 'Building…' : 'Build my brief'}
+          </button>
+          <button className="build" onClick={() => void buildBrief(true)} disabled={loading || !brief}>
+            Refine with AI
           </button>
         </header>
 
@@ -126,7 +142,7 @@ export default function FocusBrief() {
           <span className={loading ? 'pulse' : 'dot'} />
           <div>
             <strong>{loading ? 'Working through your workspace' : 'Workspace-grounded'}</strong>
-            <small>{status}</small>
+            <small role="status">{status}</small>
           </div>
         </section>
 

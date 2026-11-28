@@ -1,7 +1,7 @@
 
 import { useEffect } from 'react';
 import { firebaseBackend } from '../lib/firebaseBackend';
-import { syncWorkspaceRadar } from '../lib/workspaceRadar';
+import { syncWorkspaceRadar, type WorkspaceRadarStore } from '../lib/workspaceRadar';
 
 interface GlobalRadarScannerProps {
   userId: string;
@@ -15,6 +15,19 @@ export default function GlobalRadarScanner({
     let changeTimer: number | undefined;
     let scanRunning = false;
     let rerunRequested = false;
+    const owned = <T,>(operation: () => Promise<T>): Promise<T> => {
+      if (cancelled || firebaseBackend.getCurrentUser()?.uid !== userId) {
+        return Promise.reject(new Error('Workspace session changed.'));
+      }
+      return operation();
+    };
+    const ownedStore: WorkspaceRadarStore = {
+      getRecentBusinessRecords: count => owned(() => firebaseBackend.getRecentBusinessRecords(count)),
+      getLatestDraft: kind => owned(() => firebaseBackend.getLatestDraft(kind)),
+      createOpenLoop: loop => owned(() => firebaseBackend.createOpenLoop(loop)),
+      updateOpenLoop: (id, patch) => owned(() => firebaseBackend.updateOpenLoop(id, patch)),
+      resolveOpenLoop: id => owned(() => firebaseBackend.resolveOpenLoop(id)),
+    };
 
     const scan = async () => {
       if (cancelled) return;
@@ -27,7 +40,8 @@ export default function GlobalRadarScanner({
       try {
         await firebaseBackend.initialize();
         const current = await firebaseBackend.getOpenLoops(50);
-        const changes = await syncWorkspaceRadar(current);
+        if (cancelled || firebaseBackend.getCurrentUser()?.uid !== userId) return;
+        const changes = await syncWorkspaceRadar(current, ownedStore);
 
         if (!cancelled) {
           window.dispatchEvent(
@@ -38,6 +52,9 @@ export default function GlobalRadarScanner({
         }
       } catch (error) {
         console.warn('Background Life Radar scan skipped:', error);
+        if (!cancelled) window.dispatchEvent(new CustomEvent('life-radar-scanned', {
+          detail: { error: true, scannedAt: Date.now() },
+        }));
       } finally {
         scanRunning = false;
         if (rerunRequested && !cancelled) {

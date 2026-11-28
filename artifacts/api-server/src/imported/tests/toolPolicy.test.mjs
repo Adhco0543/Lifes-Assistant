@@ -31,11 +31,11 @@ test('email defaults to asking first', () => {
   assert.equal(result.code, 'email_ask');
 });
 
-test('email auto_send is honored, per category first', () => {
+test('legacy email auto_send cannot bypass approval-first protection', () => {
   const settings = { emailBehavior: 'ask', emailCategories: { followup: 'auto_send', customer: 'ask' } };
-  assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', emailCategory: 'followup' }).decision, 'allow');
+  assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', emailCategory: 'followup' }).decision, 'approval_required');
   assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', emailCategory: 'customer' }).decision, 'approval_required');
-  assert.equal(decide({ emailBehavior: 'auto_send' }, { ...base, actionClass: 'external', taskType: 'email' }).decision, 'allow');
+  assert.equal(decide({ emailBehavior: 'auto_send' }, { ...base, actionClass: 'external', taskType: 'email' }).decision, 'approval_required');
 });
 
 test('draft_only email behavior waits for approval', () => {
@@ -53,14 +53,15 @@ test('requiresApprovalForTasks overrides auto_send', () => {
 
 test('large amounts always ask, even with auto_send', () => {
   const settings = { emailBehavior: 'auto_send', requireConfirmationForLargeAmounts: 500 };
-  assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', amount: 499 }).decision, 'allow');
+  assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', amount: 499 }).decision, 'approval_required');
   const result = decide(settings, { ...base, actionClass: 'external', taskType: 'email', amount: 501 });
   assert.equal(result.decision, 'approval_required');
   assert.equal(result.code, 'large_amount');
 });
 
-test('trusted recipients can be auto-approved when enabled', () => {
+test('trusted recipients still require approval when legacy auto-approval is enabled', () => {
   const settings = { emailBehavior: 'ask', autoApproveTrustedCustomers: true, trustedCustomers: ['allen@example.com'] };
+  assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', recipient: 'Allen@Example.com' }).decision, 'approval_required');
   assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', recipient: 'Allen@Example.com' }).code, 'trusted_recipient');
   assert.equal(decide(settings, { ...base, actionClass: 'external', taskType: 'email', recipient: 'stranger@example.com' }).decision, 'approval_required');
   assert.equal(decide({ ...settings, autoApproveTrustedCustomers: false }, { ...base, actionClass: 'external', taskType: 'email', recipient: 'allen@example.com' }).decision, 'approval_required');

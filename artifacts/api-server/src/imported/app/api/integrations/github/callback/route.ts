@@ -19,7 +19,7 @@ function popupResponse(
       safePayload +
       ',' +
       safeOrigin +
-      ');window.close();}}catch(e){}<\/script></body></html>',
+      ');window.close();}}catch(e){}</script></body></html>',
     {
       status,
       headers: {

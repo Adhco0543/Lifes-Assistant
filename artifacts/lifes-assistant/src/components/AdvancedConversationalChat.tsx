@@ -1,6 +1,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { firebaseBackend } from '../lib/firebaseBackend';
+import { consumeAssistantPrompt } from '../lib/assistantPrompt';
 import type { ChatMessage, Conversation } from '../lib/firebaseBackend';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, SUPPORTED_ATTACHMENT_EXTENSIONS, formatFileSize, readFileAsDataUrl, prepareImageAttachment } from '../lib/chatAttachments';
 import type { PendingAttachment } from '../lib/chatAttachments';
@@ -394,11 +395,9 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   useEffect(() => {
     if (!isInitialized) return;
 
-    const key = 'assistant_launch_prompt:' + userId;
-    const prompt = localStorage.getItem(key);
+    const prompt = consumeAssistantPrompt(userId);
     if (!prompt) return;
 
-    localStorage.removeItem(key);
     setInput(prompt);
     setQueuedLaunch(true);
     window.setTimeout(() => inputRef.current?.focus(), 80);
@@ -587,7 +586,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       try {
         await firebaseBackend.saveDraft('handoff-quote', payload);
       } catch {
-        localStorage.setItem('quote_draft', JSON.stringify(payload));
+        localStorage.setItem('quote_draft:' + userId, JSON.stringify(payload));
       }
       window.dispatchEvent(new CustomEvent('open-quote-builder'));
     }
@@ -596,7 +595,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       try {
         await firebaseBackend.saveDraft('handoff-email', payload);
       } catch {
-        localStorage.setItem('email_draft', JSON.stringify(payload));
+        localStorage.setItem('email_draft:' + userId, JSON.stringify(payload));
       }
       window.dispatchEvent(new CustomEvent('open-email'));
     }
@@ -605,7 +604,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       try {
         await firebaseBackend.saveDraft('handoff-task', payload);
       } catch {
-        localStorage.setItem('task_draft', JSON.stringify(payload));
+        localStorage.setItem('task_draft:' + userId, JSON.stringify(payload));
       }
       window.dispatchEvent(new CustomEvent('open-tasks'));
     }

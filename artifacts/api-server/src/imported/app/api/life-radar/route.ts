@@ -151,9 +151,9 @@ function parseRadarJson(raw: string): any {
   if (!raw) return null;
 
   const cleaned = raw
-    .replace(/^\`\`\`json\s*/i, "")
-    .replace(/^\`\`\`\s*/i, "")
-    .replace(/\s*\`\`\`$/i, "")
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
     .trim();
 
   try {

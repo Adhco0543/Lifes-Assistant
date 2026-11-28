@@ -126,6 +126,8 @@ export default function AutonomySettingsPanel({ userId }: { userId: string }) {
       </div>
 
       <div className="truth-card">
+        <strong>External actions always need your approval</strong>
+        <p>Legacy auto-send preferences are retained, but cannot bypass review. Preparing a draft is not sending it.</p>
         <strong>If the assistant did it, there is a record</strong>
         <p>Every assistant action, including ones that were blocked or are waiting for you, shows up in the Action Ledger with the rule that applied.</p>
       </div>

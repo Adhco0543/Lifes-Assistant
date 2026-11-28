@@ -4,12 +4,12 @@
   --bg-tertiary: #303030;
   --text-primary: #ececec;
   --text-secondary: #b4b4b4;
-  --text-tertiary: #8a8a8a;
+  --text-tertiary: #a3a3a3;
   --border-color: #3b3b3b;
   --border-light: #2f2f2f;
   --accent-primary: #f4f4f4;
   --accent-secondary: #bdbdbd;
-  --accent-tertiary: #8d8d8d;
+  --accent-tertiary: #a6a6a6;
   --accent-danger: #ef4444;
   --gradient-primary: linear-gradient(180deg, #2b2b2b 0%, #242424 100%);
   --gradient-success: linear-gradient(180deg, #2f2f2f 0%, #262626 100%);
@@ -25,12 +25,12 @@
   --bg-tertiary: #303030;
   --text-primary: #ececec;
   --text-secondary: #b4b4b4;
-  --text-tertiary: #8a8a8a;
+  --text-tertiary: #a3a3a3;
   --border-color: #3b3b3b;
   --border-light: #2f2f2f;
   --accent-primary: #f4f4f4;
   --accent-secondary: #bdbdbd;
-  --accent-tertiary: #8d8d8d;
+  --accent-tertiary: #a6a6a6;
   --accent-danger: #ef4444;
   --gradient-primary: linear-gradient(180deg, #2b2b2b 0%, #242424 100%);
   --gradient-success: linear-gradient(180deg, #2f2f2f 0%, #262626 100%);
@@ -69,4 +69,23 @@ body.demo-page-scroll {
   height: auto;
   min-height: 100%;
   overflow: visible;
+}
+
+:focus-visible {
+  outline: 2px solid #f0f0f0;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #5d4932;
+  color: #fbefd2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

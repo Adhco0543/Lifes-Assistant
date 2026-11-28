@@ -181,10 +181,10 @@ export function decide(settings: PolicySettings, context: PolicyContext): Policy
     const categoryBehavior = category ? settings.emailCategories?.[category] : undefined;
     const behavior = categoryBehavior || settings.emailBehavior || 'ask';
     if (behavior === 'auto_send') {
-      return { decision: 'allow', code: 'email_auto', reason: 'Auto-send is on for ' + (category || 'email') + '.' };
+      return { decision: 'approval_required', code: 'email_ask', reason: 'Approval-first protection is active. Review this email before it is sent; legacy auto-send settings do not bypass approval.' };
     }
     if (recipientIsTrusted(settings, context.recipient)) {
-      return { decision: 'allow', code: 'trusted_recipient', reason: 'Trusted contact. Auto-approved per your settings.' };
+      return { decision: 'approval_required', code: 'trusted_recipient', reason: 'Trusted contact. Your review is still required before sending.' };
     }
     if (behavior === 'draft_only' || behavior === 'auto_draft') {
       return { decision: 'approval_required', code: 'email_draft', reason: 'Your settings say draft only. Review and send when ready.' };
@@ -193,7 +193,7 @@ export function decide(settings: PolicySettings, context: PolicyContext): Policy
   }
 
   if (taskType && normalizeList(settings.autoTaskTypes).includes(taskType)) {
-    return { decision: 'allow', code: 'email_auto', reason: 'Auto-execute is on for ' + taskType + '.' };
+    return { decision: 'approval_required', code: 'unknown_external', reason: 'Review this external action before it runs, even when legacy auto-execute is enabled.' };
   }
 
   return { decision: 'approval_required', code: 'unknown_external', reason: 'External action. Waiting for your OK.' };

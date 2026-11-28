@@ -23,7 +23,6 @@ async function getGithubJson<T>(path: string): Promise<T> {
       const response = await fetch(API + path, {
         headers: HEADERS,
         signal: AbortSignal.timeout(8000),
-        next: { revalidate: 300 },
       });
       if (response.ok) return response.json() as Promise<T>;
       const rateLimited = response.status === 429 ||
@@ -88,7 +87,6 @@ async function getRawGithubFallback(
         "/" + branch + "/" + path.split("/").map(encodeURIComponent).join("/");
       const response = await fetch(url, {
         signal: AbortSignal.timeout(6000),
-        next: { revalidate: 300 },
       });
       if (!response.ok) return null;
       const size = Number(response.headers.get("content-length") || 0);

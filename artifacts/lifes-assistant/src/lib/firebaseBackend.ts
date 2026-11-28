@@ -198,7 +198,9 @@ class FirebaseBackend {
   }
 
   private getUserId(): string {
-    return this.auth?.currentUser?.uid ?? "local-user";
+    const uid = this.auth?.currentUser?.uid;
+    if (!uid) throw new Error("Your session has ended. Sign in again to access your workspace.");
+    return uid;
   }
 
   async signUp(email: string, password: string, displayName?: string): Promise<User> {
@@ -802,7 +804,7 @@ class FirebaseBackend {
     const { db, auth } = await this.getServices();
     const user = auth.currentUser;
 
-    if (!user) return [];
+    if (!user) throw new Error("Sign in to check Life Radar.");
 
     const openLoopsQuery = query(
       collection(db, "users", user.uid, "openLoops"),
@@ -847,7 +849,7 @@ class FirebaseBackend {
     });
   }
 
-  onOpenLoopsChange(callback: (loops: OpenLoop[]) => void): () => void {
+  onOpenLoopsChange(callback: (loops: OpenLoop[]) => void, onError?: (error: Error) => void): () => void {
     if (!this.db || !this.auth?.currentUser) {
       return () => {};
     }
@@ -894,7 +896,42 @@ class FirebaseBackend {
       });
 
       callback(loops);
+    }, (error) => onError?.(error));
+  }
+
+  async makeTaskFromOpenLoop(loop: OpenLoop): Promise<string> {
+    const { db } = await this.getServices();
+    const uid = this.getUserId();
+    const taskId = `radar-task-${loop.id}`;
+    const taskRef = doc(db, "users", uid, "records", taskId);
+    const loopRef = doc(db, "users", uid, "openLoops", loop.id);
+    await runTransaction(db, async transaction => {
+      const existingTask = await transaction.get(taskRef);
+      const currentLoop = await transaction.get(loopRef);
+      if (!currentLoop.exists()) throw new Error("This Radar item is no longer available. Refresh your list.");
+      const now = Date.now();
+      if (!existingTask.exists()) {
+        const source = currentLoop.data();
+        const due = Number(source.dueAt);
+        transaction.set(taskRef, {
+          kind: "task", userId: uid, createdAt: now, updatedAt: now,
+          data: {
+            title: String(source.nextAction || source.title || "Follow up"),
+            status: "open",
+            dueDate: due > 0 && Number.isFinite(due) ? new Date(due).toISOString().slice(0, 10) : "",
+            priority: source.priority === "high" || source.priority === "low" ? source.priority : "normal",
+            projectId: "", projectName: "", source: "life-radar", sourceOpenLoopId: loop.id,
+          },
+        });
+        transaction.set(doc(db, "users", uid, "events", taskId), {
+          eventName: "life_radar.task_created", userId: uid, createdAt: now,
+          data: { openLoopId: loop.id, recordId: taskId, title: String(source.title || "Follow up"), actor: "user" },
+        });
+      }
+      transaction.update(loopRef, { status: "resolved", snoozedUntil: null, updatedAt: now });
     });
+    notifyWorkspaceChanged({ type: "radar-task-created", recordId: taskId });
+    return taskId;
   }
 
   async updateOpenLoop(

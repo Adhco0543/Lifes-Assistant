@@ -9,7 +9,7 @@ export function emailDeliveryConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM && process.env.EMAIL_DOMAIN_VERIFIED === 'true');
 }
 
-export async function deliverEmail(input: { to: string; subject: string; text: string }): Promise<DeliveryResult> {
+export async function deliverEmail(input: { to: string; subject: string; text: string; idempotencyKey?: string }): Promise<DeliveryResult> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!emailDeliveryConfigured() || !apiKey || !from) {
@@ -18,7 +18,11 @@ export async function deliverEmail(input: { to: string; subject: string; text: s
 
   const providerResponse = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'Content-Type': 'application/json',
+      ...(input.idempotencyKey ? { 'Idempotency-Key': input.idempotencyKey } : {}),
+    },
     body: JSON.stringify({ from, to: [input.to], subject: input.subject, text: input.text }),
   });
   const result = (await providerResponse.json().catch(() => ({}))) as { id?: string; message?: string };

@@ -17,11 +17,20 @@ export default function MemoryCenter() {
   const [category, setCategory] = useState('General');
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confirmForget, setConfirmForget] = useState<string | null>(null);
+  const [memoryEnabled, setMemoryEnabled] = useState<boolean | null>(null);
 
   const load = async () => {
     setLoading(true);
+    setLoadError(false);
     try {
-      const records = await firebaseBackend.getRecentBusinessRecords(100);
+      const [records, settings] = await Promise.all([
+        firebaseBackend.getRecentBusinessRecords(100),
+        firebaseBackend.getLatestDraft('assistant-preferences'),
+      ]);
+      setMemoryEnabled(settings?.memoryEnabled !== false);
       const memories = records
         .filter((record) => record.kind === 'memory')
         .map((record) => {
@@ -40,6 +49,7 @@ export default function MemoryCenter() {
       setStatus(memories.length ? 'Memory synced to your account.' : 'No saved memories yet.');
     } catch {
       setItems([]);
+      setLoadError(true);
       setStatus('Cloud memory could not be loaded.');
     } finally {
       setLoading(false);
@@ -51,9 +61,11 @@ export default function MemoryCenter() {
   }, []);
 
   const save = async () => {
+    if (busy) return;
     const value = text.trim();
     if (!value) return;
 
+    setBusy(true);
     try {
       const id = await firebaseBackend.saveBusinessRecord('memory', {
         text: value,
@@ -64,7 +76,7 @@ export default function MemoryCenter() {
         category,
         preview: value.slice(0, 120),
         recordId: id,
-      });
+      }).catch(() => {});
 
       setItems((current) => [
         { id, text: value, category, createdAt: Date.now() },
@@ -74,16 +86,40 @@ export default function MemoryCenter() {
       setStatus('Saved. New chats can use this memory.');
     } catch {
       setStatus('Memory could not be saved to the cloud workspace.');
+    } finally {
+      setBusy(false);
     }
   };
 
   const remove = async (id: string) => {
+    if (busy) return;
+    setBusy(true);
     try {
       await firebaseBackend.deleteBusinessRecord(id);
       setItems((current) => current.filter((item) => item.id !== id));
       setStatus('Memory removed.');
+      setConfirmForget(null);
     } catch {
       setStatus('Could not remove that memory.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleMemory = async () => {
+    if (busy || memoryEnabled === null) return;
+    setBusy(true);
+    try {
+      const settings = await firebaseBackend.getLatestDraft('assistant-preferences');
+      await firebaseBackend.saveDraft('assistant-preferences', { ...settings, memoryEnabled: !memoryEnabled });
+      setMemoryEnabled(!memoryEnabled);
+      setStatus(memoryEnabled
+        ? 'Saved memory is paused for new chats. Your stored memories and conversations were not deleted.'
+        : 'Saved memory is enabled for new chats.');
+    } catch {
+      setStatus('Could not change the memory setting. Your previous setting is unchanged.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -98,22 +134,31 @@ export default function MemoryCenter() {
           </p>
         </header>
 
+        <section className="capture" aria-label="Memory controls">
+          <label>
+            <input type="checkbox" checked={memoryEnabled === true} onChange={() => void toggleMemory()} disabled={busy || memoryEnabled === null} />
+            {' '}Use saved memory in new chats
+          </label>
+          <p>Pausing memory does not delete saved context. Forget removes the selected memory from future use; text already used in past conversations remains there.</p>
+        </section>
+
         <section className="capture">
           <div className="capture-copy">
             <strong>Always remember…</strong>
             <small>Save a person, preference, work rule, routine, or important fact.</small>
           </div>
           <textarea
+            aria-label="Memory to save"
             value={text}
             onChange={(event) => setText(event.target.value)}
             placeholder="Example: Allen prefers short estimates with labor and materials broken out separately."
             maxLength={700}
           />
           <div className="capture-actions">
-            <select value={category} onChange={(event) => setCategory(event.target.value)}>
+            <select aria-label="Memory category" value={category} onChange={(event) => setCategory(event.target.value)}>
               {CATEGORIES.map((item) => <option key={item}>{item}</option>)}
             </select>
-            <button onClick={save} disabled={!text.trim()}>Remember this</button>
+            <button onClick={save} disabled={busy || !text.trim()}>{busy ? 'Saving…' : 'Remember this'}</button>
           </div>
         </section>
 
@@ -121,12 +166,17 @@ export default function MemoryCenter() {
           <div className="list-heading">
             <div>
               <span className="eyebrow">SAVED CONTEXT</span>
-              <h2>{loading ? 'Loading…' : items.length + ' memories'}</h2>
+              <h2>{loading ? 'Loading…' : loadError ? 'Memory unavailable' : items.length + ' memories'}</h2>
             </div>
-            <span>{status}</span>
+            <span role="status">{status}</span>
           </div>
 
-          {items.length === 0 && !loading ? (
+          {loadError ? (
+            <div className="empty" role="alert">
+              <strong>Could not load saved memory. It has not been deleted.</strong>
+              <button onClick={() => void load()}>Retry loading memory</button>
+            </div>
+          ) : items.length === 0 && !loading ? (
             <div className="empty">
               <div>◎</div>
               <strong>No persistent memories yet.</strong>
@@ -140,7 +190,12 @@ export default function MemoryCenter() {
                   <p>{item.text}</p>
                   <div className="meta">
                     <time>{new Date(item.createdAt).toLocaleString()}</time>
-                    <button onClick={() => remove(item.id)}>Forget</button>
+                    {confirmForget === item.id ? (
+                      <span>
+                        <button disabled={busy} onClick={() => void remove(item.id)}>Confirm forget</button>
+                        <button disabled={busy} onClick={() => setConfirmForget(null)}>Cancel</button>
+                      </span>
+                    ) : <button onClick={() => setConfirmForget(item.id)}>Forget</button>}
                   </div>
                 </article>
               ))}

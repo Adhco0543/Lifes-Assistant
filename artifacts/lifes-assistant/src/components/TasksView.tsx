@@ -69,7 +69,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ userId }) => {
       }
 
       if (!handedOffTitle) {
-        const rawDraft = localStorage.getItem('task_draft');
+        const rawDraft = localStorage.getItem('task_draft:' + userId);
 
         if (rawDraft) {
           try {
@@ -79,7 +79,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ userId }) => {
           } catch {
             handedOffTitle = '';
           }
-          localStorage.removeItem('task_draft');
+          localStorage.removeItem('task_draft:' + userId);
         }
       }
 

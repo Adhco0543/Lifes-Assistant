@@ -6,6 +6,7 @@ import {
   type OpenLoop,
 } from '../lib/firebaseBackend';
 import { DAY_MS } from '../lib/workspaceRadar';
+import { queueAssistantPrompt } from '../lib/assistantPrompt';
 import { prepareRadarHandoff } from '../lib/radarHandoff';
 import { DEFAULT_LIFE_PREFERENCES, normalizeLifePreferences, scoreRadarItem, explainRadarItem, type LifePreferences } from '../lib/lifePreferences';
 
@@ -49,6 +50,8 @@ export default function LifeRadarPanel({
   const [loops, setLoops] = useState<OpenLoop[]>([]);
   const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
   const [status, setStatus] = useState('Connecting Life Radar…');
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [retry, setRetry] = useState(0);
   const [preferences, setPreferences] = useState<LifePreferences>(DEFAULT_LIFE_PREFERENCES);
 
   useEffect(() => {
@@ -57,6 +60,7 @@ export default function LifeRadarPanel({
     let unsubscribeContinuity = () => {};
 
     const connect = async () => {
+      setLoadState('loading');
       try {
         await firebaseBackend.initialize();
 
@@ -70,11 +74,14 @@ export default function LifeRadarPanel({
 
         setContinuity(initialContinuity);
         setLoops(initialLoops);
+        setLoadState('ready');
         setPreferences(normalizeLifePreferences(initialProfile));
         setStatus('Based on saved tasks, projects, quotes, drafts, and chat follow-ups. Email, calendar, and bank feeds are not scanned yet.');
 
         unsubscribeLoops = firebaseBackend.onOpenLoopsChange((next) => {
-          if (mounted) setLoops(next);
+          if (mounted) { setLoops(next); setLoadState('ready'); }
+        }, () => {
+          if (mounted) { setLoadState('error'); setStatus('Life Radar sync failed. Your saved items have not been cleared.'); }
         });
 
         unsubscribeContinuity = firebaseBackend.onContinuityStateChange((next) => {
@@ -82,7 +89,7 @@ export default function LifeRadarPanel({
         });
       } catch (error) {
         console.warn('Life Radar could not connect:', error);
-        if (mounted) setStatus('Life Radar cloud sync is unavailable right now.');
+        if (mounted) { setLoadState('error'); setStatus('Life Radar cloud sync is unavailable right now.'); }
       }
     };
 
@@ -93,7 +100,7 @@ export default function LifeRadarPanel({
       unsubscribeLoops();
       unsubscribeContinuity();
     };
-  }, [userId]);
+  }, [userId, retry]);
 
   const activeLoops = useMemo(() => {
     const now = Date.now();
@@ -169,36 +176,7 @@ export default function LifeRadarPanel({
 
   const makeTask = async (loop: OpenLoop) => {
     try {
-      const taskTitle = (loop.nextAction || loop.title).trim();
-      if (!taskTitle) return;
-
-      const dueDate = loop.dueAt
-        ? new Date(loop.dueAt).toISOString().slice(0, 10)
-        : '';
-
-      const id = await firebaseBackend.saveBusinessRecord('task', {
-        title: taskTitle,
-        status: 'open',
-        dueDate,
-        priority:
-          loop.priority === 'high'
-            ? 'high'
-            : loop.priority === 'low'
-              ? 'low'
-              : 'normal',
-        projectId: '',
-        projectName: '',
-        source: 'life-radar',
-        sourceOpenLoopId: loop.id,
-      });
-
-      await firebaseBackend.trackEvent('life_radar.task_created', {
-        openLoopId: loop.id,
-        recordId: id,
-        title: taskTitle,
-      });
-
-      await firebaseBackend.resolveOpenLoop(loop.id);
+      await firebaseBackend.makeTaskFromOpenLoop(loop);
       setStatus('Task saved. The Radar item was resolved.');
     } catch (error) {
       console.warn('Could not turn Life Radar item into a task:', error);
@@ -231,7 +209,7 @@ export default function LifeRadarPanel({
   };
 
   const startEmptySuggestion = (prompt: string) => {
-    localStorage.setItem('assistant_launch_prompt:' + userId, prompt);
+    queueAssistantPrompt(userId, prompt);
     onNavigate('chat');
   };
 
@@ -246,21 +224,22 @@ export default function LifeRadarPanel({
         <div>
           <span className="kicker">LIFE RADAR</span>
           <h2>What am I forgetting?</h2>
-          <p>{status}</p>
+          <p role="status">{status}</p>
+          {loadState === 'error' && <button onClick={() => setRetry(value => value + 1)}>Retry loading Radar</button>}
         </div>
         <div
           className="radar-score"
-          aria-label={activeLoops.length + ' open loops'}
+          aria-label={loadState === 'ready' ? activeLoops.length + ' open loops' : 'Radar count unavailable'}
         >
-          <strong>{activeLoops.length}</strong>
+          <strong>{loadState === 'ready' ? activeLoops.length : '–'}</strong>
           <span>open loops</span>
-          {riskyCount > 0 && (
+          {loadState === 'ready' && riskyCount > 0 && (
             <small>{riskyCount} may become a problem</small>
           )}
         </div>
       </div>
 
-      {topPriority && (
+      {loadState === 'ready' && topPriority && (
         <button
           className="top-priority-card"
           onClick={() => void handleLoop(topPriority)}
@@ -295,7 +274,9 @@ export default function LifeRadarPanel({
       )}
 
       <div className="loop-list">
-        {activeLoops.length === 0 ? (
+        {loadState !== 'ready' ? (
+          <div role="status">{loadState === 'loading' ? 'Checking your saved open loops…' : 'Could not check your open loops. Retry to reconnect; nothing has been resolved or deleted.'}</div>
+        ) : activeLoops.length === 0 ? (
           <div className="radar-clear">
             <div className="clear-mark">✓</div>
             <div>

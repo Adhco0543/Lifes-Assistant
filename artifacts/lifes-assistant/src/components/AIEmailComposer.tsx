@@ -50,7 +50,7 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
         }
       } catch {
         try {
-          const raw = localStorage.getItem('email_draft');
+          const raw = localStorage.getItem('email_draft:' + userId);
           if (raw) {
             const localDraft = JSON.parse(raw);
             if (typeof localDraft.to === 'string') setRecipient(localDraft.to);
@@ -61,7 +61,7 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
         } catch {
           // Local fallback is best-effort.
         } finally {
-          localStorage.removeItem('email_draft');
+          localStorage.removeItem('email_draft:' + userId);
         }
       } finally {
         if (active) setHydrated(true);
@@ -116,7 +116,13 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
 
     const checkStatus = async () => {
       try {
-        const response = await fetch('/api/system-status', { cache: 'no-store' });
+        const token = await firebaseBackend.getIdToken();
+        if (!token) throw new Error('Sign in to check email delivery.');
+        const response = await fetch('/api/system-status', {
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        if (!response.ok) throw new Error('Could not verify email delivery.');
         const data = await response.json();
 
         if (!active) return;
@@ -137,6 +143,7 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
   }, []);
 
   const sendEmail = async () => {
+    if (isSending) return;
     if (!recipient.trim() || !subject.trim() || !body.trim()) {
       setStatus('Recipient, subject, and email body are required before sending.');
       return;
@@ -172,17 +179,21 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
         throw new Error(data?.error || 'Email could not be sent.');
       }
 
-      await firebaseBackend.trackEvent('email.sent', {
+      try {
+        await firebaseBackend.trackEvent('email.sent', {
         to: recipient.trim(),
         subject: subject.trim(),
         provider: 'resend',
         providerId: data?.id || null,
       });
-      await firebaseBackend.saveDraft('work-email', {
+        await firebaseBackend.saveDraft('work-email', {
         completedAt: Date.now(),
         updatedAt: Date.now(),
-      });
-      setStatus('Email sent successfully.');
+        });
+        setStatus('Email sent successfully.');
+      } catch {
+        setStatus('Email was sent, but its workspace history could not be updated. Do not resend.');
+      }
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Email could not be sent.');
     } finally {

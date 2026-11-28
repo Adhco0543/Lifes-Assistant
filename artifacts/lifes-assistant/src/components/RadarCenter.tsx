@@ -1,7 +1,8 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { prepareRadarHandoff } from '../lib/radarHandoff';
 import { firebaseBackend, type OpenLoop } from '../lib/firebaseBackend';
+import { queueAssistantPrompt } from '../lib/assistantPrompt';
 import { DAY_MS } from '../lib/workspaceRadar';
 import { DEFAULT_LIFE_PREFERENCES, normalizeLifePreferences, scoreRadarItem, explainRadarItem, type LifePreferences } from '../lib/lifePreferences';
 
@@ -42,6 +43,24 @@ export default function RadarCenter({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [status, setStatus] = useState('Loading Radar…');
   const [scanning, setScanning] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [retry, setRetry] = useState(0);
+  const actionLock = useRef(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const perform = async (action: () => Promise<unknown>, success: string) => {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setActionBusy(true);
+    try {
+      await action();
+      setStatus(success);
+    } catch {
+      setStatus('Could not complete that action. Your saved items have not been cleared. Please retry.');
+    } finally {
+      actionLock.current = false;
+      setActionBusy(false);
+    }
+  };
   const [preferences, setPreferences] = useState<LifePreferences>(DEFAULT_LIFE_PREFERENCES);
 
   useEffect(() => {
@@ -49,25 +68,34 @@ export default function RadarCenter({
     let unsubscribe = () => {};
 
     const connect = async () => {
+      setLoadState('loading');
       try {
         await firebaseBackend.initialize();
         const [initial, profile] = await Promise.all([firebaseBackend.getOpenLoops(100), firebaseBackend.getUserProfile(userId)]);
         if (!mounted) return;
 
         setLoops(initial);
+        setLoadState('ready');
         setPreferences(normalizeLifePreferences(profile));
-        setStatus('Radar is live across your signed-in devices.');
+        setStatus('Showing saved workspace Radar. External services are only checked when connected.');
         unsubscribe = firebaseBackend.onOpenLoopsChange((next) => {
-          if (mounted) setLoops(next);
+          if (mounted) { setLoops(next); setLoadState('ready'); }
+        }, () => {
+          if (mounted) { setLoadState('error'); setStatus('Radar sync failed. Your items have not been cleared.'); }
         });
       } catch (error) {
         console.warn('Radar Center could not connect:', error);
-        if (mounted) setStatus('Radar cloud sync is unavailable right now.');
+        if (mounted) { setLoadState('error'); setStatus('Radar cloud sync is unavailable right now.'); }
       }
     };
 
     const onScanComplete = (event: Event) => {
-      const detail = (event as CustomEvent<{ changes?: number }>).detail || {};
+      const detail = (event as CustomEvent<{ changes?: number; error?: boolean }>).detail || {};
+      if (detail.error) {
+        setScanning(false);
+        setStatus('The scan failed. This is not an all-clear; retry when your connection is available.');
+        return;
+      }
       const changes = Number(detail.changes || 0);
       setScanning(false);
       setStatus(
@@ -87,7 +115,7 @@ export default function RadarCenter({
       unsubscribe();
       window.removeEventListener('life-radar-scanned', onScanComplete);
     };
-  }, [userId]);
+  }, [userId, retry]);
 
   const radarLoops = useMemo(() => {
     const unique = new Map<string, OpenLoop>();
@@ -112,7 +140,7 @@ export default function RadarCenter({
       : ['Help me choose today’s top priority.', 'What should I follow up on next?'];
 
   const startPrompt = (prompt: string) => {
-    localStorage.setItem('assistant_launch_prompt:' + userId, prompt);
+    queueAssistantPrompt(userId, prompt);
     onNavigate('chat');
   };
 
@@ -222,31 +250,7 @@ export default function RadarCenter({
     const title = (loop.nextAction || loop.title).trim();
     if (!title) return;
 
-    const dueDate = loop.dueAt
-      ? new Date(loop.dueAt).toISOString().slice(0, 10)
-      : '';
-
-    await firebaseBackend.saveBusinessRecord('task', {
-      title,
-      status: 'open',
-      dueDate,
-      priority:
-        loop.priority === 'high'
-          ? 'high'
-          : loop.priority === 'low'
-            ? 'low'
-            : 'normal',
-      projectId: '',
-      projectName: '',
-      source: 'life-radar',
-      sourceOpenLoopId: loop.id,
-    });
-
-    await firebaseBackend.trackEvent('life_radar.task_created', {
-      openLoopId: loop.id,
-      title,
-    });
-    await firebaseBackend.resolveOpenLoop(loop.id);
+    await firebaseBackend.makeTaskFromOpenLoop(loop);
   };
 
   const top = radarLoops.filter(isVisibleActive).sort((a, b) => {
@@ -270,40 +274,41 @@ export default function RadarCenter({
         <div>
           <span className="kicker">LIFE RADAR</span>
           <h1>Attention center</h1>
-          <p>{status}</p>
+          <p role="status">{status}</p>
+          {loadState === 'error' && <button onClick={() => setRetry(value => value + 1)}>Retry loading Radar</button>}
         </div>
-        <button className="scan" onClick={scanNow} disabled={scanning}>
+        <button className="scan" onClick={scanNow} disabled={scanning || loadState !== 'ready'}>
           {scanning ? 'Scanning…' : 'Scan now'}
         </button>
       </header>
 
       <section className="score-grid">
         <button onClick={() => setFilter('active')}>
-          <strong>{counts.active}</strong>
+          <strong>{loadState === 'ready' ? counts.active : '–'}</strong>
           <span>need attention</span>
         </button>
         <button onClick={() => setFilter('waiting')}>
-          <strong>{counts.waiting}</strong>
+          <strong>{loadState === 'ready' ? counts.waiting : '–'}</strong>
           <span>waiting</span>
         </button>
         <button onClick={() => setFilter('snoozed')}>
-          <strong>{counts.snoozed}</strong>
+          <strong>{loadState === 'ready' ? counts.snoozed : '–'}</strong>
           <span>snoozed</span>
         </button>
         <button onClick={() => setFilter('resolved')}>
-          <strong>{counts.resolved}</strong>
+          <strong>{loadState === 'ready' ? counts.resolved : '–'}</strong>
           <span>resolved</span>
         </button>
       </section>
 
-      {top && filter === 'active' && (
+      {loadState === 'ready' && top && filter === 'active' && (
         <section className="top-card">
           <div>
             <span>HANDLE FIRST</span>
             <strong>{top.title}</strong>
             <small>{top.nextAction || top.summary || 'This is Radar’s top current signal.'}</small>
           </div>
-          <button onClick={() => void handleLoop(top)}>
+          <button disabled={actionBusy} onClick={() => void perform(() => handleLoop(top), 'Opened the saved context.')}>
             Open →
           </button>
         </section>
@@ -325,13 +330,18 @@ export default function RadarCenter({
             onClick={() => setFilter(item.id)}
           >
             {item.label}
-            <span>{counts[item.id]}</span>
+            <span>{loadState === 'ready' ? counts[item.id] : '–'}</span>
           </button>
         ))}
       </nav>
 
       <section className="list">
-        {visible.length === 0 ? (
+        {loadState !== 'ready' ? (
+          <div className="empty" role="status">
+            <strong>{loadState === 'loading' ? 'Checking your saved Radar…' : 'Radar is unavailable, not empty.'}</strong>
+            <p>{loadState === 'loading' ? 'Counts will appear after your workspace is loaded.' : 'Retry loading to reconnect. No items have been resolved or deleted.'}</p>
+          </div>
+        ) : visible.length === 0 ? (
           <div className="empty">
             <strong>{filter === 'active' ? 'Nothing open right now.' : filter === 'archived' ? 'Your archive is clear.' : 'No items here.'}</strong>
             <p>{filter === 'active' ? 'Tell me what you want to get done today.' : filter === 'archived' ? 'Archived items can be restored at any time.' : 'Radar has nothing matching this filter.'}</p>
@@ -380,22 +390,23 @@ export default function RadarCenter({
 
                 <div className="actions">
                   {loop.archived ? (
-                    <button onClick={() => restore(loop)}>Restore</button>
+                    <button disabled={actionBusy} onClick={() => void perform(() => restore(loop), 'Radar item restored.')}>Restore</button>
                   ) : loop.status === 'resolved' ? (
-                    <button onClick={() => reopen(loop)}>Reopen</button>
+                    <button disabled={actionBusy} onClick={() => void perform(() => reopen(loop), 'Radar item reopened.')}>Reopen</button>
                   ) : (
                     <>
                       <button
                         className="primary"
-                        onClick={() => void handleLoop(loop)}
+                        disabled={actionBusy}
+                        onClick={() => void perform(() => handleLoop(loop), 'Opened the saved context.')}
                       >
                         Handle it
                       </button>
                       {loop.source !== 'workspace-task' && (
-                        <button onClick={() => makeTask(loop)}>Make task</button>
+                        <button disabled={actionBusy} onClick={() => void perform(() => makeTask(loop), 'Task saved and Radar item resolved.')}>Make task</button>
                       )}
-                      <button onClick={() => snooze(loop)}>Tomorrow</button>
-                      <button onClick={() => resolve(loop)}>Resolve</button>
+                      <button disabled={actionBusy} onClick={() => void perform(() => snooze(loop), 'Snoozed until tomorrow.')}>Tomorrow</button>
+                      <button disabled={actionBusy} onClick={() => void perform(() => resolve(loop), 'Radar item resolved.')}>Resolve</button>
                       <button onClick={() => void bulkArchive([loop.id])}>Archive</button>
                     </>
                   )}

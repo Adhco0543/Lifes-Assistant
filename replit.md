@@ -5,13 +5,15 @@ Personal and business assistant for conversations, planning, tasks, quotes, note
 ## Run & Operate
 
 - Start the managed `artifacts/lifes-assistant: web` and `artifacts/api-server: API Server` workflows. They supply service ports and base paths.
-- `pnpm test` — original 67 unit/contract tests, retained under the backend's imported source tree.
+- `pnpm test` — 68 backend unit/contract tests plus 15 frontend reliability tests.
+- `pnpm lint` — ESLint error gate; known warnings and verification limits are recorded in `docs/RELEASE_CANDIDATE.md`.
 - `pnpm test:app` — running-app API and Playwright smoke checks through the shared proxy. Requires Chromium; `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` overrides its location.
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - The imported app still uses Firebase Auth and Firestore, not the scaffold PostgreSQL database. Do not migrate its data provider without approval.
+- Review the current release candidate, actual test results, security findings, and missing configuration in [docs/RELEASE_CANDIDATE.md](docs/RELEASE_CANDIDATE.md). `/demo` is fictional and isolated; it is not a live integration test.
 
 ## Stack
 

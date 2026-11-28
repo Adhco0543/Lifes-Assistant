@@ -50,6 +50,7 @@ export default function ChatActionReceipts({ actions, onUpdate }: Props) {
   };
 
   const approveSend = async (action: ChatAction) => {
+    if (busyId) return;
     const args = action.pendingAction?.args || {};
     const to = String(args.to || '');
     const subject = String(args.subject || '');

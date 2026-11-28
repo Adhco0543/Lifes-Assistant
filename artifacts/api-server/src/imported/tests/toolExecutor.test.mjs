@@ -172,7 +172,7 @@ test('send_email with default settings waits for approval, parks a draft, and ne
   assert.equal(events[0].data.actor, 'assistant');
 });
 
-test('send_email sends when the user enabled auto_send for that category', async () => {
+test('legacy auto_send parks a draft for explicit approval and never calls the provider', async () => {
   const store = fakeFirestore({
     'users/u1/settings/autonomy': { emailBehavior: 'ask', emailCategories: { followup: 'auto_send' }, dailyExecutionLimit: 50 },
   });
@@ -196,12 +196,11 @@ test('send_email sends when the user enabled auto_send for that category', async
       name: 'send_email',
       arguments: { to: 'allen@example.com', subject: 'Checking in', body: 'Any questions on the quote?', category: 'followup', amount: null },
     });
-    assert.equal(providerCalls, 1);
-    assert.equal(result.receipt.status, 'done');
-    assert.equal(result.receipt.policyCode, 'email_auto');
+    assert.equal(providerCalls, 0);
+    assert.equal(result.receipt.status, 'approval_required');
+    assert.equal(result.receipt.policyCode, 'email_ask');
     const events = eventsIn(store);
-    assert.equal(events[0].eventName, 'email.sent');
-    assert.equal(events[0].data.providerId, 'resend-123');
+    assert.equal(events.at(-1).eventName, 'action.approval_required');
   } finally {
     globalThis.fetch = originalFetch;
     process.env = originalEnv;

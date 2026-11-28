@@ -124,7 +124,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
         }
       } catch {
         try {
-          const raw = localStorage.getItem('quote_draft');
+          const raw = localStorage.getItem('quote_draft:' + userId);
           if (raw) {
             const handedOff = JSON.parse(raw);
             if (typeof handedOff.projectDescription === 'string') {
@@ -134,7 +134,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
         } catch {
           // Local fallback is best-effort.
         } finally {
-          localStorage.removeItem('quote_draft');
+          localStorage.removeItem('quote_draft:' + userId);
         }
       } finally {
         if (active) setHydrated(true);

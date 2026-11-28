@@ -19,7 +19,8 @@ import * as githubRevoke from "../imported/app/api/integrations/github/revoke/ro
 import * as githubTest from "../imported/app/api/integrations/github/test/route";
 
 type Handler = (request: Request) => Promise<Response>;
-const endpoints: Record<string, Record<string, Handler>> = {
+type Endpoint = Partial<Record<"GET" | "POST" | "PATCH" | "DELETE" | "PUT", Handler>>;
+const endpoints: Record<string, Endpoint> = {
   "/chat": chat,
   "/life-radar": radar,
   "/cron/life-radar": cron,
@@ -43,7 +44,7 @@ const router = Router();
 router.use(async (req, res, next): Promise<void> => {
   const endpoint = endpoints[req.path.replace(/\/$/, "")];
   if (!endpoint) { next(); return; }
-  const handler = endpoint[req.method];
+  const handler = endpoint[req.method as keyof Endpoint];
   if (typeof handler !== "function") {
     res.set("Allow", Object.keys(endpoint).filter(key => /^[A-Z]+$/.test(key)).join(", "));
     res.status(405).json({ error: "Method not allowed." });
@@ -68,7 +69,11 @@ router.use(async (req, res, next): Promise<void> => {
     response.headers.forEach((value, name) => {
       if (name !== "set-cookie") res.setHeader(name, value);
     });
-    const cookies = response.headers.getSetCookie();
+    // Only OAuth browser-nonce cookies are supported by these handlers.
+    // Never forward arbitrary cookie names from a future handler/provider.
+    const cookies = response.headers.getSetCookie().filter(cookie =>
+      /^life_(?:google|github)_oauth_nonce=/.test(cookie)
+    );
     if (cookies.length) res.setHeader("Set-Cookie", cookies);
     if (response.body) Readable.fromWeb(response.body as any).pipe(res);
     else res.end();

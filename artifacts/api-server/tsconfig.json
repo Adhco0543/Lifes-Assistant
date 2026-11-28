@@ -1,13 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "lib": ["es2022", "dom", "dom.iterable"],
     "incremental": true,
     "tsBuildInfoFile": ".tsbuildinfo",
     "outDir": "dist",
     "rootDir": "src",
     "types": ["node"]
   },
-  "include": ["src"],
+  "include": ["src/index.ts", "src/routes/**/*.ts", "src/lib/**/*.ts"],
   "references": [
     {
       "path": "../../lib/db"
