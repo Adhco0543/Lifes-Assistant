@@ -50,6 +50,7 @@ export default function LifeAssistantHome({
   const [recentItems, setRecentItems] = useState<RecentItem[]>([]);
   const [recentStatus, setRecentStatus] = useState('Loading your workspace…');
   const [todayLoops, setTodayLoops] = useState<OpenLoop[]>([]);
+  const [radarStatus, setRadarStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [openTaskCount, setOpenTaskCount] = useState<number | null>(null);
   const [preferences, setPreferences] = useState<LifePreferences>(DEFAULT_LIFE_PREFERENCES);
 
@@ -139,13 +140,17 @@ export default function LifeAssistantHome({
 
   useEffect(() => {
     let active = true;
+    let request = 0;
     const loadToday = async () => {
+      const current = ++request;
+      setRadarStatus('loading');
       try {
         const [loops, records] = await Promise.all([
           firebaseBackend.getOpenLoops(40),
           firebaseBackend.getRecentBusinessRecords(120),
         ]);
-        if (!active) return;
+        if (!active || current !== request) return;
+        setRadarStatus('ready');
         const now = Date.now();
         setTodayLoops(
           loops.filter((loop) =>
@@ -161,7 +166,8 @@ export default function LifeAssistantHome({
           }).length
         );
       } catch {
-        if (!active) return;
+        if (!active || current !== request) return;
+        setRadarStatus('error');
         setTodayLoops([]);
         setOpenTaskCount(null);
       }
@@ -244,7 +250,13 @@ export default function LifeAssistantHome({
               <span className="today-date">{todayLabel}</span>
             </div>
 
-            {topLoop ? (
+            {radarStatus !== 'ready' ? (
+              <button className="today-top quiet" onClick={() => onNavigate('radar')}>
+                <span className="today-top-label">{radarStatus === 'loading' ? 'Checking your radar' : 'Radar unavailable'}</span>
+                <strong>{radarStatus === 'loading' ? 'Checking what needs attention…' : 'Could not check your open items.'}</strong>
+                <small>Open Life Radar to review your workspace.</small>
+              </button>
+            ) : topLoop ? (
               <button className="today-top" onClick={() => onNavigate('radar')}>
                 <span className="today-top-label">Handle first</span>
                 <strong>{topLoop.title}</strong>
@@ -259,7 +271,7 @@ export default function LifeAssistantHome({
               </button>
             )}
 
-            {todayLoops.length > 1 && topLoop ? (
+            {radarStatus === 'ready' && todayLoops.length > 1 && topLoop ? (
               <div className="today-also">
                 <span className="today-also-label">Also on your radar</span>
                 {todayLoops.filter((loop) => loop.id !== topLoop.id).slice(0, 2).map((loop) => (
@@ -273,15 +285,15 @@ export default function LifeAssistantHome({
 
             <div className="today-stats">
               <button onClick={() => onNavigate('radar')}>
-                <strong>{todayLoops.length}</strong>
+                <strong>{radarStatus === 'ready' ? todayLoops.length : '–'}</strong>
                 <span>need{todayLoops.length === 1 ? 's' : ''} attention</span>
               </button>
               <button onClick={() => onNavigate('radar')}>
-                <strong>{waitingCount}</strong>
+                <strong>{radarStatus === 'ready' ? waitingCount : '–'}</strong>
                 <span>waiting on others</span>
               </button>
               <button onClick={() => onNavigate('tasks')}>
-                <strong>{openTaskCount === null ? '–' : openTaskCount}</strong>
+                <strong>{radarStatus !== 'ready' || openTaskCount === null ? '–' : openTaskCount}</strong>
                 <span>open task{openTaskCount === 1 ? '' : 's'}</span>
               </button>
             </div>
