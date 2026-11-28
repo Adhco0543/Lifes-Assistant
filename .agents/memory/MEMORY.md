@@ -1,0 +1,1 @@
+- [Migration preservation](migration-preservation.md) — preserve scoped styles and existing Firebase identity when adapting the imported app.

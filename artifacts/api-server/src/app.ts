@@ -3,6 +3,7 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import importedRouter from "./routes/imported";
 
 const app: Express = express();
 
@@ -26,6 +27,7 @@ app.use(
   }),
 );
 app.use(cors());
+app.use("/api", express.raw({ type: () => true, limit: "25mb" }), importedRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

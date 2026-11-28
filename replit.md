@@ -1,44 +1,58 @@
-# [Project name]
+# Life's Assistant
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Personal and business assistant for conversations, planning, tasks, quotes, notes, email drafts, and Life Radar.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- Start the managed `artifacts/lifes-assistant: web` and `artifacts/api-server: API Server` workflows. They supply service ports and base paths.
+- `pnpm test` — original 67 unit/contract tests, retained under the backend's imported source tree.
+- `pnpm test:app` — running-app API and Playwright smoke checks through the shared proxy. Requires Chromium; `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` overrides its location.
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- The imported app still uses Firebase Auth and Firestore, not the scaffold PostgreSQL database. Do not migrate its data provider without approval.
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
-- DB: PostgreSQL + Drizzle ORM
+- App data/auth: original Firebase project; unused PostgreSQL/Drizzle scaffold remains available
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Frontend: Vite + React + wouter, original CSS and standalone styled-jsx
+- API build: esbuild (ESM bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/lifes-assistant/src`: original UI, pages and browser libraries.
+- `artifacts/api-server/src/imported`: original API handlers, supporting libraries and tests; handlers use native Web Requests/Responses served by Express.
+- `artifacts/api-server/src/routes/imported.ts`: Express transport preserving JSON, multipart audio, headers and OAuth cookies.
+- `.migration-backup`: original source retained for reference, excluded from publishing.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- This is a preservation port, not a redesign. Keep existing markup, theme, scoped CSS, Firebase identity, and data contracts.
+- The Vercel OIDC/AI Gateway fallback was removed. Direct OpenAI and its model fallback remain.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- `/`: private assistant sign-in and workspace; `/demo`: original interactive public demo.
+- `/dashboard`, `/onboarding`, `/test` and the original not-found/error screens are retained.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+Only the existing app was in scope for the import migration.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Credentials were not imported. Frontend needs `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` from the original Firebase project.
+- Backend needs the original `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` and related Firebase settings. See `artifacts/api-server/.env.example` for all server configuration names.
+- Authorize the actual Replit preview/published domains in Firebase Auth. Keep frontend/backend Firebase project values consistent.
+- Optional features require their original OpenAI, Google OAuth, GitHub OAuth, Resend, token encryption and state signing credentials. Do not paste secret values into source files.
+- OAuth derives callback origins from requests unless `NEXT_PUBLIC_APP_URL` is set. Register the actual callback URLs with the providers.
+- The daily Life Radar sweep remains at 07:00 UTC while the API server is running. Reliable unattended scheduling needs an always-on server or an external authenticated scheduler calling `/api/cron/life-radar` with `CRON_SECRET`; do not assume autoscaling keeps timers alive.
+- Live sign-in and signed-in UI could not be verified without Firebase credentials. Public screens, demo interactions and API auth rejection were verified.
 
 ## Pointers
 

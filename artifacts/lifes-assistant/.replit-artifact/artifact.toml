@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Life's Assistant"
+description = "A personal and business AI assistant for planning, drafts, tasks, quotes, notes, and everyday organization, preserved from the imported app."
+version = "1.0.0"
+id = "artifacts/lifes-assistant"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24387
+
+[services.development]
+run = "pnpm --filter @workspace/lifes-assistant run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lifes-assistant", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/lifes-assistant/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24387"
+BASE_PATH = "/"
