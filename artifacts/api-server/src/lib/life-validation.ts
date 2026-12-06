@@ -3,7 +3,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { DocumentStoreError } from "./document-store";
 
-export const lifeKinds = ["list", "reminder", "reminder_occurrence", "tracker", "tracker_entry"] as const;
+export const lifeKinds = ["list", "reminder", "reminder_occurrence", "tracker", "tracker_entry", "inventory", "inventory_adjustment", "routine", "routine_run", "meal_plan", "email_draft"] as const;
 export const stableId = (...parts: string[]) => "life-" + createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 48);
 const text = (max = 160) => z.string().trim().max(max).transform(value => Array.from(value).filter(character => {
   const code = character.charCodeAt(0);
@@ -42,13 +42,13 @@ export const reminderSchema = z.object({
 }).strict();
 export const setupSchema = z.object({
   version: z.literal(1), roleText: text(1200), roleSummary: text(200), mode: z.enum(["everyday", "business", "mix"]),
-  toolOrder: z.array(text(30)).max(16), hiddenTools: z.array(text(30)).max(16),
+  toolOrder: z.array(text(30)).max(24), hiddenTools: z.array(text(30)).max(24),
   examplePrompts: z.array(text(240)).min(4).max(6), starterLists: z.array(z.object({ title: text(), category: z.enum(["grocery", "shopping", "materials", "other"]) }).strict()).max(6),
   starterTrackers: z.array(z.object({ title: text(), fields: z.array(fieldSchema).min(1).max(8), watchOpen: z.boolean(), dueField: text(40).optional() }).strict()).max(4),
   radarFocus: z.array(text(120)).max(8), tone: z.enum(["concise", "balanced", "detailed"]), placeholderText: text(200),
 }).strict();
 export type Setup = z.infer<typeof setupSchema>;
-export const toolIds = new Set(["radar", "chat", "tasks", "people", "memory", "brief", "search", "quotes", "email", "projects", "materials", "lists", "reminders", "trackers"]);
+export const toolIds = new Set(["radar", "chat", "tasks", "people", "memory", "brief", "search", "quotes", "email", "projects", "materials", "lists", "reminders", "trackers", "situations", "research", "inventory", "household", "appointments"]);
 export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new DocumentStoreError("Please check the input: " + result.error.issues[0]?.message, 400);

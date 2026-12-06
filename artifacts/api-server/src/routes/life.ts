@@ -67,6 +67,7 @@ router.post("/life/notifications", async (req, res) => {
 router.post("/life/reminders/sweep", async (req, res) => {
   const uid = getExpressUser(req)!.uid, result = await sweepRemindersForUser(uid);
   await deliverReminderChannels(uid);
-  res.json(result);
+  const { sweepRoutines } = await import("../lib/stage4/household");
+  res.json({ ...result, ...await sweepRoutines(uid) });
 });
 export default router;

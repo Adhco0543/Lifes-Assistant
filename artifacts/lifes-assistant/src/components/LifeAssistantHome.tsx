@@ -37,6 +37,11 @@ const QUICK_ACTIONS = [
   { id: 'trackers', icon: '▥', title: 'Trackers', detail: 'Callbacks, jobs, forms and logs.' },
   { id: 'materials', icon: '▦', title: 'Materials', detail: 'Estimate quantities for a job.' },
   { id: 'projects', icon: '▦', title: 'Projects', detail: 'Keep project steps and context together.' },
+  { id: 'situations', icon: '!', title: 'Something came up', detail: 'Turn a surprise into a plan you approve.' },
+  { id: 'research', icon: '?', title: 'Look it up', detail: 'Sourced answers with quotes and dates.' },
+  { id: 'inventory', icon: '#', title: 'Inventory', detail: 'Counts, reorder points and supplier drafts.' },
+  { id: 'household', icon: '⌂', title: 'Household', detail: 'Routines, meal plans and groceries.' },
+  { id: 'appointments', icon: '◷', title: 'Appointments', detail: 'Dated reminders coming up.' },
 ];
 
 export default function LifeAssistantHome({

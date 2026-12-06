@@ -17,6 +17,7 @@ import { FirestoreRestClient, type FirestoreDocument, type FirestoreValue } from
 import { decide, localMinutesFor, type PolicyResult, type PolicySettings } from './policy';
 import { cleanToolArgs, TOOL_INDEX, type CleanArgs } from './registry';
 import { runLifeTool, LIFE_TOOLS } from '../../../lib/life-tools';
+import { runStage4Tool, STAGE4_TOOLS } from '../../../lib/stage4/tools';
 
 export interface ToolCallRequest {
   callId: string;
@@ -362,6 +363,7 @@ async function sendEmail(args: CleanArgs): Promise<ExecOutcome> {
 }
 
 async function runTool(store: Store, uid: string, name: string, args: CleanArgs, now: number, callId: string): Promise<ExecOutcome> {
+  if (STAGE4_TOOLS.some(tool => tool.name === name)) return runStage4Tool(store, name, args, callId);
   if (LIFE_TOOLS.some(tool => tool.name === name)) {
     const outcome = await runLifeTool(store, name, args, callId);
     if (outcome) return outcome;

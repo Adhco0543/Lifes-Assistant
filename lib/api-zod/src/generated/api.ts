@@ -8,6 +8,45 @@
 import * as zod from 'zod';
 
 
+export const proposeLifePlanBodyDescriptionMax = 4000;
+
+export const proposeLifePlanBodyTimeZoneMax = 100;
+
+export const proposeLifePlanBodyAnswersMax = 2000;
+
+
+
+export const ProposeLifePlanBody = zod.object({
+  "description": zod.string().min(1).max(proposeLifePlanBodyDescriptionMax),
+  "timeZone": zod.string().max(proposeLifePlanBodyTimeZoneMax),
+  "kind": zod.enum(['situation', 'meal_plan']),
+  "answers": zod.string().max(proposeLifePlanBodyAnswersMax).optional()
+})
+
+export const ProposeLifePlanResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const researchWithEvidenceBodyQuestionMax = 3000;
+
+export const researchWithEvidenceBodyJurisdictionMax = 200;
+
+export const researchWithEvidenceBodyPreviousNoteIdMax = 120;
+
+
+
+export const ResearchWithEvidenceBody = zod.object({
+  "question": zod.string().min(1).max(researchWithEvidenceBodyQuestionMax),
+  "domain": zod.enum(['general', 'legal', 'medical', 'tax', 'safety', 'product']),
+  "jurisdiction": zod.string().max(researchWithEvidenceBodyJurisdictionMax),
+  "previousNoteId": zod.string().max(researchWithEvidenceBodyPreviousNoteIdMax).optional()
+})
+
+export const ResearchWithEvidenceResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const ReadMailDeliveryOptionsResponse = zod.record(zod.string(), zod.unknown())
+
+
 export const readLifeWorkspaceQueryOffsetMin = 0;
 export const readLifeWorkspaceQueryOffsetMax = 1000000;
 
@@ -16,7 +55,7 @@ export const readLifeWorkspaceQueryLimitMax = 200;
 
 
 export const ReadLifeWorkspaceQueryParams = zod.object({
-  "kind": zod.enum(['list', 'reminder', 'reminder_occurrence', 'tracker', 'tracker_entry']).optional(),
+  "kind": zod.enum(['list', 'reminder', 'reminder_occurrence', 'tracker', 'tracker_entry', 'inventory', 'inventory_adjustment', 'routine', 'routine_run', 'meal_plan', 'email_draft', 'project']).optional(),
   "offset": zod.coerce.number().int().min(readLifeWorkspaceQueryOffsetMin).max(readLifeWorkspaceQueryOffsetMax).optional(),
   "limit": zod.coerce.number().int().min(1).max(readLifeWorkspaceQueryLimitMax).optional()
 })
@@ -341,3 +380,5 @@ export const OpenWorkspaceBody = zod.object({
 export const OpenWorkspaceResponse = zod.object({
   "ok": zod.boolean()
 })
+
+

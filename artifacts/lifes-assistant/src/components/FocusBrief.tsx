@@ -3,6 +3,7 @@ import { authenticatedFetch as fetch } from '../lib/authenticatedFetch';
 import React, { useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 import { buildWorkspaceBrief } from '../lib/focusBrief';
+import GentleCatchup from './life/stage4/GentleCatchup';
 
 
 export default function FocusBrief() {
@@ -135,6 +136,8 @@ export default function FocusBrief() {
             Refine with AI
           </button>
         </header>
+
+        <GentleCatchup />
 
         <section className="status-card">
           <span className={loading ? 'pulse' : 'dot'} />

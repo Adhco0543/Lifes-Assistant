@@ -19,6 +19,11 @@ export const userDocuments = pgTable("user_documents", {
   index("documents_data_created").on(table.userId, table.collectionPath, sql`(${table.data}->'createdAt')`, table.docId),
   index("documents_data_timestamp").on(table.userId, table.collectionPath, sql`(${table.data}->'timestamp')`, table.docId),
   index("documents_kind").on(table.userId, table.collectionPath, sql`(${table.data}->'kind')`),
+  index("documents_life_due_owner").on(table.userId, sql`(${table.data}->>'kind')`, sql`(${table.data}->'data'->'nextAt')`, table.docId),
+  index("documents_life_due_global").on(sql`(${table.data}->'data'->'nextAt')`, table.userId)
+    .where(sql`${table.collectionPath}='records' AND ${table.data}->>'kind' IN ('reminder','routine') AND ${table.data}->'data'->>'status'='active'`),
+  index("documents_life_pending").on(table.userId, table.docId)
+    .where(sql`${table.collectionPath}='records' AND ${table.data}->>'kind'='reminder_occurrence' AND ${table.data}->'data'->>'status'='due' AND coalesce(${table.data}->'data'->>'externalComplete','false')<>'true'`),
   index("documents_full_text").using("gin", sql`jsonb_to_tsvector('english'::regconfig, ${table.data}, '["string"]'::jsonb)`),
   check("document_size_limit", sql`octet_length(${table.data}::text) <= 524288`),
   check("document_version_positive", sql`${table.version} > 0`),

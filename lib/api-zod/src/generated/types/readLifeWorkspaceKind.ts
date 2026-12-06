@@ -15,4 +15,11 @@ export const ReadLifeWorkspaceKind = {
   reminder_occurrence: 'reminder_occurrence',
   tracker: 'tracker',
   tracker_entry: 'tracker_entry',
+  inventory: 'inventory',
+  inventory_adjustment: 'inventory_adjustment',
+  routine: 'routine',
+  routine_run: 'routine_run',
+  meal_plan: 'meal_plan',
+  email_draft: 'email_draft',
+  project: 'project',
 } as const;

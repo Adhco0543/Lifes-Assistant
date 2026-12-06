@@ -183,7 +183,7 @@ export default function RemindersView() {
               <h3>Today</h3>
               <p className="lf-muted">{active.filter((r) => r.data.nextAt && new Date(r.data.nextAt).toDateString() === new Date().toDateString()).length} later today · {due.length} due now</p>
               <h3 style={{ marginTop: 14 }}>Alert channels</h3>
-              <p className="lf-muted">Push: {notifications?.pushConfigured ? (notifications.pushSubscribed ? 'on for this account' : 'available, not turned on') : 'not configured'}<br />Email: {notifications?.emailConfigured ? 'configured' : 'not configured'}</p>
+              <p className="lf-muted">In app: checked while this app is open<br />Background: {notifications?.backgroundActive ? 'active' : 'not running'}<br />Push: {notifications?.pushConfigured ? (notifications.pushSubscribed ? 'subscribed on this account, delivery not verified' : 'configured, not turned on') : 'not configured'}<br />Email: {notifications?.emailConfigured ? 'configured' : 'not configured'}</p>
             </aside>
           </div>
         )}

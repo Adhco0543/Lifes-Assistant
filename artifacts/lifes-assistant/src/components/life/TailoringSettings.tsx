@@ -24,13 +24,17 @@ export function NotificationSettings() {
     setBusy(true); setMessage('');
     try {
       if (!n?.publicKey) throw new Error('This server has no push key configured.');
-      const registration = await navigator.serviceWorker.getRegistration();
-      if (!registration) throw new Error('Push needs the installed production app. It is not available in this preview.');
+      // Only now, on an explicit tap, ask permission and register the existing worker if none is active.
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') throw new Error('Notifications were not allowed in this browser. You can change that in browser settings.');
+      let registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) {
+        await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`, { scope: import.meta.env.BASE_URL, updateViaCache: 'none' });
+        registration = await navigator.serviceWorker.ready;
+      }
       const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(n.publicKey) });
       await setNotifications({ enabled: true, subscription: subscription.toJSON() });
-      setMessage('This device is registered for push alerts. Delivery depends on your browser and phone settings.');
+      setMessage('This browser is subscribed. Delivery to this device has not been verified, and alerts may not arrive while the app is closed.');
       await reload();
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not turn on push.'); }
     setBusy(false);
@@ -52,11 +56,16 @@ export function NotificationSettings() {
   return (
     <div className="lf-card lf-stack" aria-label="Reminder alert channels">
       <h3 style={{ margin: 0 }}>Reminder alerts</h3>
-      <p className="lf-muted">In-app reminders always work while Life's Assistant is open. Other channels only work when shown as available.</p>
+      <p className="lf-muted">In-app reminders work while Life's Assistant is open. Other channels only work when shown as available.</p>
       <div className="lf-chip-row">
+        <span className={n?.inAppActive !== false ? 'lf-chip mint' : 'lf-chip'}>In app: {!n ? 'checking' : n.inAppActive === false ? 'off' : 'on while open'}</span>
+        <span className="lf-chip">Background: {!n ? 'checking' : n.backgroundActive ? 'active' : 'not running'}</span>
+        <span className="lf-chip">Browser permission: {typeof Notification === 'undefined' ? 'unsupported' : Notification.permission === 'default' ? 'not asked' : Notification.permission}</span>
+        <span className="lf-chip">Delivery: {n?.pushDeliveryVerified ? 'verified' : 'not verified'}</span>
         <span className={n?.pushConfigured ? 'lf-chip mint' : 'lf-chip'}>Push: {!n ? 'checking' : !n.pushConfigured ? 'not configured on server' : n.pushSubscribed ? 'on' : 'off'}</span>
         <span className={n?.emailConfigured ? 'lf-chip mint' : 'lf-chip'}>Email: {!n ? 'checking' : n.emailConfigured ? 'configured' : 'not configured'}</span>
       </div>
+      <p className="lf-muted">{n?.backgroundNotice || 'No background scheduler is running, so reminders are checked only while this app is open.'} Configured means the server has a push key; subscribed means this browser agreed; neither proves an alert reached your device.</p>
       {isIOS && !standalone && <p className="lf-notice warn" style={{ margin: 0 }}>On iPhone and iPad, push only works after you add Life's Assistant to your Home Screen (Share, then Add to Home Screen) and open it from there.</p>}
       {n?.pushConfigured && !browserSupports && <p className="lf-muted">This browser does not support push notifications.</p>}
       {n?.pushConfigured && browserSupports && (

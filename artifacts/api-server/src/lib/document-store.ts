@@ -217,6 +217,26 @@ export class DocumentStore {
   }
 
   /** Server-only keyset pagination: no 200-row or offset ceiling for sweeps. */
+  async *matchingLifeDocuments(options: { kind: string; status?: string; dueBefore?: number; externalPending?: boolean }): AsyncGenerator<StoredDocument> {
+    let cursor = "";
+    for (;;) {
+      const values: unknown[] = [this.userId, options.kind, cursor];
+      const predicates = ["user_id=$1", "collection_path='records'", "data->>'kind'=$2", "doc_id>$3"];
+      if (options.status !== undefined) { values.push(options.status); predicates.push(`data->'data'->>'status'=$${values.length}`); }
+      if (options.dueBefore !== undefined) {
+        values.push(Math.floor(options.dueBefore));
+        predicates.push(`jsonb_typeof(data->'data'->'nextAt')='number' AND data->'data'->'nextAt' <= to_jsonb($${values.length}::bigint)`);
+      }
+      if (options.externalPending) predicates.push(`coalesce(data->'data'->>'externalComplete','false')<>'true' AND
+        (data->'data'->'channels'->>'push'='true' OR data->'data'->'channels'->>'email'='true')`);
+      const result = await this.queryDb(`SELECT * FROM user_documents WHERE ${predicates.join(" AND ")} ORDER BY doc_id LIMIT 200`, values);
+      if (!result.rows.length) return;
+      for (const row of result.rows) yield this.document(row);
+      cursor = result.rows[result.rows.length - 1].doc_id;
+    }
+  }
+
+  /** Server-only keyset pagination: no 200-row or offset ceiling for sweeps. */
   async *allDocuments(collectionPath: string): AsyncGenerator<StoredDocument> {
     const collection = this.relative(collectionPath, true);
     let cursor = "";

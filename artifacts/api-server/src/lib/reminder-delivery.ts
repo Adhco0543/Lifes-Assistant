@@ -11,7 +11,9 @@ import { createHash } from "node:crypto";
 
 export function notificationChannels() {
   const pushConfigured = Boolean(process.env.WEB_PUSH_PUBLIC_KEY && process.env.WEB_PUSH_PRIVATE_KEY && process.env.WEB_PUSH_CONTACT);
-  return { pushConfigured, emailConfigured: emailDeliveryConfigured(), publicKey: pushConfigured ? process.env.WEB_PUSH_PUBLIC_KEY! : null };
+  return { pushConfigured, emailConfigured: emailDeliveryConfigured(), publicKey: pushConfigured ? process.env.WEB_PUSH_PUBLIC_KEY! : null,
+    inAppActive: true, backgroundActive: false, pushDeliveryVerified: false,
+    backgroundNotice: "No independent background job is enabled. In-app and running-server checks work; sleeping hosting can delay reminders." };
 }
 const subscriptionSchema = z.object({
   endpoint: z.string().url().max(4096),
@@ -29,8 +31,7 @@ export function validateSubscription(value: unknown) {
 export async function sweepRemindersForUser(uid: string, now = Date.now()) {
   return new DocumentStore(uid).transaction(async store => {
     let delivered = 0;
-    for await (const document of store.allDocuments(`users/${uid}/records`)) {
-      if (document.data.kind !== "reminder") continue;
+    for await (const document of store.matchingLifeDocuments({ kind: "reminder", status: "active", dueBefore: now })) {
       const reminder = unpackLife(document).data;
       if (reminder.status !== "active" || typeof reminder.nextAt !== "number" || reminder.nextAt > now) continue;
       const dueAt = reminder.nextAt, id = stableId(uid, document.id, String(dueAt)), path = `users/${uid}/records/${id}`;
@@ -75,11 +76,11 @@ const realTransport: ReminderTransport = {
  * A crash after claiming may miss push/email; the committed in-app occurrence remains.
  */
 export async function deliverReminderChannels(uid: string, transport = realTransport, configured = notificationChannels(), decode = decodeSubscription) {
+  if (!configured.pushConfigured && !configured.emailConfigured) return;
   const store = new DocumentStore(uid), root = `users/${uid}`;
   const subscription = await store.getDocument(`${root}/settings/web-push`);
   const owner = await store.getDocument(root);
-  for await (const doc of store.allDocuments(`${root}/records`)) {
-    if (doc.data.kind !== "reminder_occurrence") continue;
+  for await (const doc of store.matchingLifeDocuments({ kind: "reminder_occurrence", status: "due", externalPending: true })) {
     const occurrence = unpackLife(doc).data;
     const subscriptions = Array.isArray(subscription?.data.subscriptions) ? subscription!.data.subscriptions as any[]
       : subscription?.data.sealedSubscription ? [{ id: "legacy", sealedSubscription: subscription.data.sealedSubscription }] : [];
@@ -109,6 +110,13 @@ export async function deliverReminderChannels(uid: string, transport = realTrans
       } catch { status = "failed_or_unknown"; }
       await store.patchDocument(deliveryPath, { status, finishedAt: Date.now() });
     }
+    const relevant = targets.filter(target => occurrence.channels?.[target.channel]);
+    if (relevant.length && (await Promise.all(relevant.map(target => store.getDocument(`${root}/settings/${stableId(uid, doc.id, target.channel, target.id)}`)))).every(Boolean)) {
+      await store.transaction(async tx => {
+        const latest = await tx.getDocument(doc.path), data = latest?.data.data as any;
+        if (latest && data?.status === "due" && !data.externalComplete) await tx.patchDocument(doc.path, { data: { ...data, externalComplete: true } }, latest.updateTime);
+      });
+    }
   }
 }
 let sweeping = false;
@@ -117,11 +125,18 @@ export async function sweepAllReminders(now = Date.now()) {
   sweeping = true;
   try {
     const { pool } = await import("@workspace/db");
-    const users = await pool.query("SELECT DISTINCT user_id FROM user_documents WHERE collection_path='records' AND data->>'kind' IN ('reminder','reminder_occurrence')");
+    const users = await pool.query(`SELECT DISTINCT user_id FROM user_documents WHERE collection_path='records' AND (
+      (data->>'kind' IN ('reminder','routine') AND data->'data'->>'status'='active'
+        AND jsonb_typeof(data->'data'->'nextAt')='number' AND data->'data'->'nextAt' <= to_jsonb($1::bigint))
+      OR (data->>'kind'='reminder_occurrence' AND data->'data'->>'status'='due'
+        AND coalesce(data->'data'->>'externalComplete','false')<>'true'
+        AND (data->'data'->'channels'->>'push'='true' OR data->'data'->'channels'->>'email'='true')))`, [Math.floor(now)]);
     let count = 0;
     for (const row of users.rows) {
       if (await deletionState(row.user_id)) continue;
-      try { count += (await sweepRemindersForUser(row.user_id, now)).inAppDelivered; await deliverReminderChannels(row.user_id); }
+      try { count += (await sweepRemindersForUser(row.user_id, now)).inAppDelivered; await deliverReminderChannels(row.user_id);
+        const { sweepRoutines } = await import("./stage4/household"); await sweepRoutines(row.user_id, now);
+      }
       catch { logger.warn({ kind: "reminder_sweep" }, "A reminder sweep could not finish; in-app delivery will retry safely."); }
     }
     return { inAppDelivered: count };

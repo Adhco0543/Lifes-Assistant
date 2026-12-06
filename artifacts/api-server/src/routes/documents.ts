@@ -11,7 +11,8 @@ import { removeConversation } from "./conversations";
 const router = Router();
 async function protectLifeData(store: DocumentStore, path: string, id: string | undefined, data?: Record<string, unknown>) {
   const previous = id ? await store.getDocument(`users/${store.userId}/${path}/${id}`) : null;
-  const reserved = new Set(["list", "reminder", "reminder_occurrence", "tracker", "tracker_entry", "reminder_delivery"]);
+  const reserved = new Set(["list", "reminder", "reminder_occurrence", "tracker", "tracker_entry", "reminder_delivery",
+    "inventory", "inventory_adjustment", "routine", "routine_run", "meal_plan", "email_draft", "research-result", "situation-proposal", "meal-proposal"]);
   if (reserved.has(String(data?.kind)) || reserved.has(String(previous?.data.kind)) ||
     (path === "settings" && (id === "web-push" || id?.startsWith("life-"))) ||
     (path === "events" && id?.startsWith("life-"))) {

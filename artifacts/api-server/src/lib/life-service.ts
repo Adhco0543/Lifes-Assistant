@@ -37,13 +37,13 @@ export async function lifeLoop(store: DocumentStore, sourceId: string, title: st
   // Existing user snoozes/resolutions are authoritative; scans do not reopen them.
 }
 export async function readLifeRecords(store: DocumentStore, kind?: string, offset = 0, limit = 200) {
-  if (kind && !(lifeKinds as readonly string[]).includes(kind)) throw new DocumentStoreError("Invalid record kind.", 400);
+  if (kind && kind !== "project" && !(lifeKinds as readonly string[]).includes(kind)) throw new DocumentStoreError("Invalid record kind.", 400);
   const records = await store.query({ parentPath: `users/${store.userId}`, collectionId: "records",
     ...(kind ? { filters: [{ field: "kind", op: "EQUAL" as const, value: kind }] } : {}),
     orderBy: { field: "updatedAt", direction: "DESCENDING" }, limit, offset });
-  return { records: records.filter(record => (lifeKinds as readonly string[]).includes(String(record.data.kind))).map(unpackLife), nextOffset: records.length === limit ? offset + limit : null };
+  return { records: records.filter(record => (kind === "project" && record.data.kind === "project") || (lifeKinds as readonly string[]).includes(String(record.data.kind))).map(unpackLife), nextOffset: records.length === limit ? offset + limit : null };
 }
-export async function executeLifeAction(store: DocumentStore, action: string, raw: unknown, requestId: string) {
+export async function executeLifeAction(store: DocumentStore, action: string, raw: unknown, requestId: string): Promise<{ record?: ReturnType<typeof unpackLife>; result?: Record<string, any> }> {
   const p = object(raw), uid = store.userId, root = `users/${uid}`, seed = stableId(uid, requestId);
   if (action === "list.save") {
     const list = parse(listSchema, p), old = list.id ? await ownRecord(store, list.id, "list") : undefined;
@@ -176,6 +176,10 @@ export async function executeLifeAction(store: DocumentStore, action: string, ra
       if (!await store.getDocument(`${root}/records/${id}`)) await put(store, "tracker", id, parse(trackerSchema, { ...tracker, confirmed: true }));
     }
     return { result: { applied: true, setup: accepted } };
+  }
+  if (/^(inventory|routine|meal|situation|email|research)\./.test(action)) {
+    const { extendedAction } = await import("./stage4/service");
+    return extendedAction(store, action, p, seed);
   }
   throw new DocumentStoreError("This action is not supported.", 400);
 }

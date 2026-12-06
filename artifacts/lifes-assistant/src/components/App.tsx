@@ -29,6 +29,10 @@ import { ReminderBanner } from './life/LifeShared';
 const ListsView = lazy(() => import('./life/ListsView'));
 const RemindersView = lazy(() => import('./life/RemindersView'));
 const TrackersView = lazy(() => import('./life/TrackersView'));
+const SituationsView = lazy(() => import('./life/stage4/SituationsView'));
+const ResearchView = lazy(() => import('./life/stage4/ResearchView'));
+const InventoryView = lazy(() => import('./life/stage4/InventoryView'));
+const HouseholdView = lazy(() => import('./life/stage4/HouseholdView'));
 import type { OpenLoop } from '../lib/backend';
 
 type ViewType =
@@ -52,12 +56,18 @@ type ViewType =
   | 'lists'
   | 'reminders'
   | 'trackers'
+  | 'situations'
+  | 'research'
+  | 'inventory'
+  | 'household'
+  | 'appointments'
   | 'onboarding';
 
  const ASSISTANT_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
   { id: 'home', label: 'Home', icon: '⌂' },
   { id: 'radar', label: 'Life Radar', icon: '◌' },
   { id: 'connections', label: 'Connections', icon: '⌘' },
+  { id: 'situations', label: 'Something came up', icon: '!' },
   { id: 'search', label: 'Search', icon: '⌕' },
   { id: 'people', label: 'People', icon: '◎' },
   { id: 'projects', label: 'Projects', icon: '▦' },
@@ -68,12 +78,15 @@ type ViewType =
   { id: 'lists', label: 'Lists', icon: '☰' },
   { id: 'reminders', label: 'Reminders', icon: '◷' },
   { id: 'trackers', label: 'Trackers', icon: '▥' },
+  { id: 'household', label: 'Household', icon: '⌂' },
+  { id: 'research', label: 'Look it up', icon: '?' },
   { id: 'receipts', label: 'Action Ledger', icon: '≡' },
 ];
 
 const WORKSPACE_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
   { id: 'quotes', label: 'Quotes', icon: '▤' },
   { id: 'materials', label: 'Materials', icon: '▦' },
+  { id: 'inventory', label: 'Inventory', icon: '#' },
   { id: 'notes', label: 'Notes', icon: '✎' },
   { id: 'email', label: 'Email drafts', icon: '↗' },
 ];
@@ -96,6 +109,11 @@ const VIEW_LABELS: Partial<Record<ViewType, string>> = {
   lists: 'Lists',
   reminders: 'Reminders',
   trackers: 'Trackers',
+  situations: 'Something came up',
+  research: 'Look it up',
+  inventory: 'Inventory',
+  household: 'Household',
+  appointments: 'Appointments',
 };
 
 function detectDevice(): 'desktop' | 'tablet' | 'phone' | 'unknown' {
@@ -338,6 +356,8 @@ export const App: React.FC = () => {
     const openLists = () => navigate('lists');
     const openReminders = () => navigate('reminders');
     const openTrackers = () => navigate('trackers');
+    const openResearch = () => navigate('research');
+    const openSituations = () => navigate('situations');
     const onWorkerMessage = (event: MessageEvent) => {
       if (event.data && typeof event.data === 'object' && (event.data as { type?: unknown }).type === 'bella-open-reminders') navigate('reminders');
     };
@@ -346,6 +366,8 @@ export const App: React.FC = () => {
     window.addEventListener('open-lists', openLists);
     window.addEventListener('open-reminders', openReminders);
     window.addEventListener('open-trackers', openTrackers);
+    window.addEventListener('open-research', openResearch);
+    window.addEventListener('open-situations', openSituations);
 
     window.addEventListener('open-quote-builder', openQuote);
     window.addEventListener('open-email', openEmail);
@@ -372,6 +394,8 @@ export const App: React.FC = () => {
       window.removeEventListener('open-lists', openLists);
       window.removeEventListener('open-reminders', openReminders);
       window.removeEventListener('open-trackers', openTrackers);
+      window.removeEventListener('open-research', openResearch);
+      window.removeEventListener('open-situations', openSituations);
     };
   }, [navigate]);
 
@@ -430,7 +454,7 @@ export const App: React.FC = () => {
 
   const activeLabel = useMemo(() => {
     return [...ASSISTANT_ITEMS, ...WORKSPACE_ITEMS, { id: 'settings' as ViewType, label: 'Settings', icon: '⚙' }]
-      .find((item) => item.id === currentView)?.label || "Life's Assistant";
+      .find((item) => item.id === currentView)?.label || VIEW_LABELS[currentView] || "Life's Assistant";
   }, [currentView]);
 
   if (isLoading || isAuthenticated === null) {
@@ -626,6 +650,10 @@ export const App: React.FC = () => {
           {currentView === 'lists' && <React.Suspense fallback={<div className="loading" role="status">Loading lists…</div>}><ListsView /></React.Suspense>}
           {currentView === 'reminders' && <React.Suspense fallback={<div className="loading" role="status">Loading reminders…</div>}><RemindersView /></React.Suspense>}
           {currentView === 'trackers' && <React.Suspense fallback={<div className="loading" role="status">Loading trackers…</div>}><TrackersView /></React.Suspense>}
+          {currentView === 'situations' && <React.Suspense fallback={<div className="loading" role="status">Loading situations…</div>}><SituationsView /></React.Suspense>}
+          {currentView === 'research' && <React.Suspense fallback={<div className="loading" role="status">Loading lookups…</div>}><ResearchView /></React.Suspense>}
+          {currentView === 'inventory' && <React.Suspense fallback={<div className="loading" role="status">Loading inventory…</div>}><InventoryView /></React.Suspense>}
+          {(currentView === 'household' || currentView === 'appointments') && <React.Suspense fallback={<div className="loading" role="status">Loading household…</div>}><HouseholdView key={currentView} initialTab={currentView === 'appointments' ? 'appointments' : 'routines'} /></React.Suspense>}
         </section>
       </main>
 
