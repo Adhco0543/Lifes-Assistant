@@ -2,3 +2,4 @@
 - [Published environment detection](published-environment-detection.md) — REPLIT_ENVIRONMENT is not a published-app detector; guard test auth with explicit opt-in, NODE_ENV and REPLIT_DEPLOYMENT.
 - [Frontend dependency cache](frontend-dependency-cache.md) — matching installed React versions can coexist with stale Vite-optimized output after catalog changes.
 - [OpenAPI request schemas](openapi-request-schemas.md) — use named request schemas to prevent duplicate Orval Zod/DTO exports.
+- [Safe Git output](safe-git-output.md) — summarize network results instead of printing HTTP traces; unset verbose flags rather than setting them to zero.
