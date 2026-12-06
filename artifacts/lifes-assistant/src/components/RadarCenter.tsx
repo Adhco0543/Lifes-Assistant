@@ -5,6 +5,7 @@ import { firebaseBackend, type OpenLoop } from '../lib/backend';
 import { queueAssistantPrompt } from '../lib/assistantPrompt';
 import { DAY_MS } from '../lib/workspaceRadar';
 import { DEFAULT_LIFE_PREFERENCES, normalizeLifePreferences, scoreRadarItem, explainRadarItem, type LifePreferences } from '../lib/lifePreferences';
+import { useOptionalLife } from './life/LifeContext';
 
 interface RadarCenterProps {
   userId: string;
@@ -36,6 +37,8 @@ export default function RadarCenter({
   userId,
   onNavigate,
 }: RadarCenterProps) {
+  const life = useOptionalLife();
+  const focus = life?.snapshot?.tailoring?.radarFocus;
   const [loops, setLoops] = useState<OpenLoop[]>([]);
   const [filter, setFilter] = useState<Filter>('active');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -126,12 +129,12 @@ export default function RadarCenter({
       }
       const key = loop.title.toLowerCase().replace(/\s+/g, ' ').trim();
       const existing = unique.get(key);
-      if (!existing || scoreRadarItem(loop, preferences) > scoreRadarItem(existing, preferences) || loop.updatedAt > existing.updatedAt) {
+      if (!existing || scoreRadarItem(loop, preferences, Date.now(), focus) > scoreRadarItem(existing, preferences, Date.now(), focus) || loop.updatedAt > existing.updatedAt) {
         unique.set(key, loop);
       }
     }
     return [...unique.values()];
-  }, [loops, preferences]);
+  }, [loops, preferences, focus]);
 
   const emptySuggestions = preferences.mode === 'business'
     ? ['Draft a client follow-up for me.', 'Help me choose the next project step.']
@@ -179,11 +182,11 @@ export default function RadarCenter({
       })
       .sort((a, b) => {
         if (filter === 'resolved') return b.updatedAt - a.updatedAt;
-        const attention = scoreRadarItem(b, preferences) - scoreRadarItem(a, preferences);
+        const attention = scoreRadarItem(b, preferences, Date.now(), focus) - scoreRadarItem(a, preferences, Date.now(), focus);
         if (attention) return attention;
         return b.updatedAt - a.updatedAt;
       });
-  }, [filter, preferences, radarLoops]);
+  }, [filter, preferences, radarLoops, focus]);
 
   const toggleSelected = (id: string) => {
     setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -254,7 +257,7 @@ export default function RadarCenter({
   };
 
   const top = radarLoops.filter(isVisibleActive).sort((a, b) => {
-    const attention = scoreRadarItem(b, preferences) - scoreRadarItem(a, preferences);
+    const attention = scoreRadarItem(b, preferences, Date.now(), focus) - scoreRadarItem(a, preferences, Date.now(), focus);
     if (attention) return attention;
     return b.updatedAt - a.updatedAt;
   })[0];

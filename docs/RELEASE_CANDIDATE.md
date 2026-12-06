@@ -1,4 +1,49 @@
-# Life's Assistant — stage 2b review candidate
+# Life's Assistant — stage 3 review candidate
+
+## Stage 3: Bella fits your life — 2026-12-06
+
+Built on the existing Replit-native app and dark design. No publishing, old Firebase access, live customer-data changes, real Clerk signup, notification-service enrollment or new paid commitment occurred.
+
+### What changed
+
+- Optional reviewed role setup in onboarding and Settings, with voice-to-editable-text input, editable tools/prompts/tone/Radar priorities and starter lists/trackers. Existing users retain their setup. Confirmation is required; preset fallback works when AI is unavailable. Reset does not remove existing work.
+- Owner-scoped Lists, recurring/time-zone-aware Reminders and confirmed custom Trackers, their assistant tools, deterministic retry receipts, home shortcuts and search/recall/export/removal coverage.
+- Mobile check-off/group/reorder/share/edit controls; saved materials estimates with assumptions; estimator-to-list and list-to-unpriced-quote handoff. Pricing is explicitly required before final quote actions. Bella does not order or pay.
+- Atomic reminder occurrences, in-app due banner and Radar evidence; optional encrypted multi-device push subscriptions and verified-email delivery with explicit opt-in. Existing snoozes/resolutions remain authoritative. Rescheduling withdraws stale due notices.
+- Existing transactions, auth/owner boundaries, guarded fictional sign-in, usage limits, approval-first external tools, streaming and retry caches remain.
+
+### Actual verification
+
+| Check | Result |
+| --- | --- |
+| `pnpm run typecheck` | Passed across all packages |
+| `pnpm lint` | Passed, 0 errors / 0 warnings |
+| `pnpm test` | **145 backend/contract + 35 frontend = 180 passed**, 0 failed / 0 skipped |
+| Frontend production build, explicit workspace `PORT` / `BASE_PATH` | Passed |
+| API `NODE_ENV=production` build | Passed |
+| `node tests/viewport-smoke.mjs` | Passed all six sizes; 42 onboarding advances / 120 primary-action reachability checks, including doubled computed text |
+| `node tests/daily-polish-smoke.mjs` | Passed desktop/360px navigation, conversation CRUD, export/deletion and keyboard flows; 38 screen audits reported 0 accessibility violations / no horizontal overflow |
+| `node tests/pwa-smoke.mjs` | Passed bounded local production fixture: security headers, manifest, real worker control, offline shell and no API/private cache |
+| `node tests/bella-stage3-smoke.mjs` | Passed receptionist at 390×560 and carpenter at 1280×560; distinct confirmed homes; real-AI grocery/check-off, in-app timed reminder, reviewed tracker/log entry and estimated materials-to-unpriced-quote handoff |
+| `node tests/signed-viewport-smoke.mjs` | **Passed all six:** 390×560, 360×520, 844×390, 1280×560, 1024×600 and 390×844 with computed text doubled. Real streamed reply/task tools, regeneration/edit without duplicate actions, web-source links, Stop/Continue, Tasks/Ledger, reload, memory and two-tab sign-out passed at every size |
+| `node tests/life-offline-smoke.mjs` | Passed lost-response-after-commit retry with the original request ID, unchanged record version / one item, reload persistence, and offline check-off held until explicit Retry; phone 360×520 and desktop 1280×560 screenshots inspected |
+
+New database tests cover confirmation/prompt-injection boundaries, protected preferences, list retries/version conflicts/isolation, real ToolExecutor receipt replay, tracker validation/isolation, recurrence/DST/first weekday/month-end/leap-year behavior, concurrent occurrence/transport claims, snooze/reschedule, Radar evidence preserving snoozes, and export/deletion of all new kinds. Unit transports are mocked, not proof of delivered push/email.
+
+### Real-provider results and limitations
+
+- Primary remains `gpt-6.2-astra`, fallback `gpt-5.4-mini`. Real AI generated the reviewed receptionist proposal and executed list/reminder/tracker flows. Carpenter onboarding successfully used the visible preset fallback. Materials handoff was also exercised through real chat.
+- Unpaced real-AI runs hit confirmed upstream **429 `RATELIMIT_EXCEEDED`**, surfaced honestly as retryable assistant-unavailable errors. Tests now space real chat actions 30 seconds apart; this is verification under quota, not a latency or load benchmark. App protections/models were not relaxed and committed tools were not regenerated to bypass a failure.
+- **Actually delivered:** a due notice in the running app's banner. **Not actually delivered/verified:** browser/OS push, email or an unattended published-app reminder. Push/email concurrency tests used injected fake transports only.
+- VAPID keys/contact still require secure owner configuration; no private key was fabricated, printed or committed. Email sender/domain setup remains optional. No scheduler, production deployment or paid service was enabled. The active server and foreground sweeps are not a guarantee while autoscale is asleep. See `docs/OPERATIONS.md`.
+- Physical microphones, real phone notification permission/lock-screen behavior, real Clerk account lifecycle, external social authorizations and long-history/load performance were not newly verified. Existing legal owner placeholders remain drafts.
+- Pending network writes are labeled **awaiting confirmation**, not “unsaved”: a dropped response may follow a successful commit. Browser storage can be unavailable; the offline message therefore asks the person to keep the tab open until confirmation rather than promising durable storage on every device.
+
+---
+
+## Earlier release evidence
+
+The sections below preserve the previous stage's results and limitations; their counts are historical, not the current Stage 3 totals.
 
 Verified in the development workspace on **2026-12-06**. No publishing, old Firebase access, live customer-data changes or external email sends were performed.
 

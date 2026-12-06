@@ -8,6 +8,62 @@
 import * as zod from 'zod';
 
 
+export const readLifeWorkspaceQueryOffsetMin = 0;
+export const readLifeWorkspaceQueryOffsetMax = 1000000;
+
+export const readLifeWorkspaceQueryLimitMax = 200;
+
+
+
+export const ReadLifeWorkspaceQueryParams = zod.object({
+  "kind": zod.enum(['list', 'reminder', 'reminder_occurrence', 'tracker', 'tracker_entry']).optional(),
+  "offset": zod.coerce.number().int().min(readLifeWorkspaceQueryOffsetMin).max(readLifeWorkspaceQueryOffsetMax).optional(),
+  "limit": zod.coerce.number().int().min(1).max(readLifeWorkspaceQueryLimitMax).optional()
+})
+
+export const ReadLifeWorkspaceResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const executeLifeCommandBodyRequestIdMin = 8;
+export const executeLifeCommandBodyRequestIdMax = 120;
+
+
+
+export const ExecuteLifeCommandBody = zod.object({
+  "requestId": zod.string().min(executeLifeCommandBodyRequestIdMin).max(executeLifeCommandBodyRequestIdMax),
+  "action": zod.enum(['list.save', 'list.item.upsert', 'list.item.remove', 'list.clearChecked', 'list.toQuote', 'tracker.save', 'tracker.entry.save', 'tracker.entry.done', 'reminder.save', 'reminder.done', 'reminder.snooze', 'reminder.cancel', 'tailoring.apply', 'tailoring.reset', 'tailoring.dismiss']),
+  "payload": zod.record(zod.string(), zod.unknown())
+})
+
+export const ExecuteLifeCommandResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const proposeTailoredSetupBodyRoleMax = 1200;
+
+
+
+export const ProposeTailoredSetupBody = zod.object({
+  "role": zod.string().max(proposeTailoredSetupBodyRoleMax),
+  "mode": zod.enum(['everyday', 'business', 'mix'])
+})
+
+export const ProposeTailoredSetupResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const ReadNotificationChannelsResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const ChangeNotificationSubscriptionBody = zod.object({
+  "enabled": zod.boolean(),
+  "subscription": zod.record(zod.string(), zod.unknown()).optional()
+})
+
+export const ChangeNotificationSubscriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const SweepOwnDueRemindersResponse = zod.record(zod.string(), zod.unknown())
+
+
 /**
  * @summary Download all rows belonging to the verified account as a consistent JSON snapshot
  */

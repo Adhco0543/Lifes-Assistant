@@ -4,9 +4,10 @@ import PrivacyControls from './PrivacyControls';
 import InstallHint from './InstallHint';
 import { firebaseBackend } from '../lib/backend';
 import AutonomySettingsPanel from './AutonomySettingsPanel';
+import TailoringSettings from './life/TailoringSettings';
 import { normalizeLifePreferences, PRIMARY_SLIPS, ALL_MODE_TOOL_IDS, type LifeMode, type CapturePreference } from '../lib/lifePreferences';
 
-type SettingCategory = 'general' | 'assistant' | 'autonomy' | 'appearance' | 'privacy' | 'integrations';
+type SettingCategory = 'general' | 'tailoring' | 'assistant' | 'autonomy' | 'appearance' | 'privacy' | 'integrations';
 
 interface SettingsHubProps {
   userId: string;
@@ -27,6 +28,7 @@ type Preferences = {
 
 const CATEGORIES: Array<{ id: SettingCategory; label: string; icon: string; note: string }> = [
   { id: 'general', label: 'General', icon: '⚙', note: 'Workspace basics' },
+  { id: 'tailoring', label: 'How Bella works for me', icon: '◇', note: 'Role, tools, reminders' },
   { id: 'assistant', label: 'Assistant', icon: '✦', note: 'Name, tone & memory' },
   { id: 'autonomy', label: 'Autonomy', icon: '⟡', note: 'What it may do alone' },
   { id: 'appearance', label: 'Appearance', icon: '◐', note: 'Interface preferences' },
@@ -53,7 +55,24 @@ const DEFAULTS: Preferences = {
 
 export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }) => {
   const storageKey = `lifes-assistant-preferences:${userId}`;
-  const [active, setActive] = useState<SettingCategory>('general');
+  const [active, setActive] = useState<SettingCategory>(() => {
+    try {
+      const requested = sessionStorage.getItem('settings-open-category');
+      sessionStorage.removeItem('settings-open-category');
+      if (requested === 'tailoring') return 'tailoring';
+    } catch { /* optional */ }
+    return 'general';
+  });
+  useEffect(() => {
+    const open = (event: Event) => {
+      if ((event as CustomEvent).detail === 'tailoring') {
+        setActive('tailoring');
+        try { sessionStorage.removeItem('settings-open-category'); } catch { /* optional */ }
+      }
+    };
+    window.addEventListener('settings-category', open);
+    return () => window.removeEventListener('settings-category', open);
+  }, []);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULTS);
   const [saved, setSaved] = useState(false);
   const [cloudSync, setCloudSync] = useState<'checking' | 'on' | 'off'>('checking');
@@ -248,7 +267,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }
                   const pinned = prefs.tool_overrides.pinned.includes(tool);
                   const hidden = prefs.tool_overrides.hidden.includes(tool);
                   const updateOverrides = (next: { pinned: string[]; hidden: string[] }) => update('tool_overrides', next);
-                  return <div className="tool-override" key={tool}><strong>{tool === 'brief' ? 'Focus Brief' : tool === 'radar' ? 'Life Radar' : tool === 'email' ? 'Email drafts' : tool[0].toUpperCase() + tool.slice(1)}</strong><button type="button" aria-pressed={pinned} onClick={() => updateOverrides({ ...prefs.tool_overrides, pinned: pinned ? prefs.tool_overrides.pinned.filter((item) => item !== tool) : [...prefs.tool_overrides.pinned, tool] })}>{pinned ? 'Unpin' : 'Pin'}</button><button type="button" aria-pressed={hidden} onClick={() => updateOverrides({ ...prefs.tool_overrides, hidden: hidden ? prefs.tool_overrides.hidden.filter((item) => item !== tool) : [...prefs.tool_overrides.hidden, tool] })}>{hidden ? 'Show' : 'Hide'}</button></div>;
+                  return <div className="tool-override" key={tool}><strong>{tool === 'brief' ? 'Focus Brief' : tool === 'radar' ? 'Life Radar' : tool === 'email' ? 'Email drafts' : tool === 'materials' ? 'Materials' : tool[0].toUpperCase() + tool.slice(1)}</strong><button type="button" aria-pressed={pinned} onClick={() => updateOverrides({ ...prefs.tool_overrides, pinned: pinned ? prefs.tool_overrides.pinned.filter((item) => item !== tool) : [...prefs.tool_overrides.pinned, tool] })}>{pinned ? 'Unpin' : 'Pin'}</button><button type="button" aria-pressed={hidden} onClick={() => updateOverrides({ ...prefs.tool_overrides, hidden: hidden ? prefs.tool_overrides.hidden.filter((item) => item !== tool) : [...prefs.tool_overrides.hidden, tool] })}>{hidden ? 'Show' : 'Hide'}</button></div>;
                 })}</div><button type="button" className="danger-button" onClick={() => update('tool_overrides', { pinned: [], hidden: [] })}>Reset to mode defaults</button></div>
                 <label className="field">
                   <span>Assistant name</span>
@@ -272,6 +291,13 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }
             )}
 
             {active === 'autonomy' && <AutonomySettingsPanel userId={userId} />}
+
+            {active === 'tailoring' && (
+              <div className="section-content">
+                <div className="section-title"><span className="eyebrow">HOW BELLA WORKS FOR ME</span><h2>Shape Bella around your day</h2></div>
+                <TailoringSettings mode={prefs.mode} />
+              </div>
+            )}
 
             {active === 'appearance' && (
               <div className="section-content">
@@ -317,7 +343,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }
               </div>
             )}
 
-            {active !== 'autonomy' && (
+            {active !== 'autonomy' && active !== 'tailoring' && (
               <div className="save-row"><span className={`saved ${saved ? 'show' : ''}`}>Saved</span><button onClick={save}>Save preferences</button></div>
             )}
           </section>
@@ -354,7 +380,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }
         .tool-overrides { display: grid; gap: 6px; margin-top: 4px; }
         .tool-override { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; border-top: 1px solid #353535; padding-top: 6px; }
         .tool-override strong { color: #aaa; font-size: .65rem; }
-        .tool-override button { min-height: 30px; padding: 0 9px; border: 1px solid #414141; border-radius: 8px; color: #aaa; background: #252525; font-size: .61rem; cursor: pointer; }
+        .tool-override button { min-height: 44px; padding: 0 9px; border: 1px solid #414141; border-radius: 8px; color: #aaa; background: #252525; font-size: .61rem; cursor: pointer; }
         .switch-row { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 14px; background: #2b2b2b; border: 1px solid #353535; border-radius: 13px; }
         .switch-row strong, .switch-row small { display: block; }
         .switch-row small { margin-top: 3px; }
@@ -378,7 +404,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }
           .settings-inner { width: calc(100% - 28px); padding-top: 24px; }
           .settings-grid { grid-template-columns: 1fr; }
           .category-list { display: flex; gap: 5px; overflow-x: auto; }
-          .category-list button { min-width: 128px; grid-template-columns: 26px 1fr; }
+          .category-list button { min-width: 150px; min-height: 54px; grid-template-columns: 26px 1fr; }
           .settings-card { min-height: 470px; }
         }
       `}</style>

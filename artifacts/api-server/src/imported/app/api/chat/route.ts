@@ -170,6 +170,8 @@ export async function POST(req: Request): Promise<Response> {
     if (error instanceof UsageError) return Response.json({ error: error.message }, { status: 429, headers: { "Retry-After": String(error.retryAfter) } });
     if (error instanceof FirestoreRestError) return Response.json({ error: error.message }, { status: error.status });
     if (error instanceof Error && error.message.startsWith("Attachments are too large")) return Response.json({ error: error.message }, { status: 413 });
+    const { logger } = await import("../../../../lib/logger");
+    logger.warn({ kind: error instanceof Error ? error.name : "unknown", frames: error instanceof Error ? error.stack?.split("\n").slice(1, 3) : [] }, "Chat request could not start");
     return Response.json({ error: AI_UNAVAILABLE }, { status: 503 });
   }
 }
@@ -295,8 +297,13 @@ async function runChat(req: Request, body: Record<string, unknown>, requestCache
       ? Math.max(0, Math.floor(Number(body.omittedCurrentMessages) || 0))
       : 0;
 
+    const lifeProfile = await new FirestoreRestClient(requestUser.uid).getDocument(`users/${requestUser.uid}`);
+    const { tailoringContext } = await import("../../../../lib/life-presets");
+    const preferencesContext = tailoringContext((lifeProfile?.data.profile as Record<string, unknown> | undefined)?.tailoredSetup);
     const instructions = [
       "You are " + chatbotName + ", a persistent personal and business assistant.",
+      preferencesContext,
+      "You can help with grocery, shopping and materials lists; timed in-app reminders; and confirmed custom trackers. Use tools to actually save changes, never pretend. Read saved ids/field definitions before editing. A tracker proposal is NOT a created tracker: ask the user to review it in Trackers. Reminders must repeat the exact understood calendar date, time and IANA time zone; notification channels work only after explicit setup. Materials quantities are estimates, with stated spacing/span/waste assumptions and a check-before-buying warning, never structural or code certification. Never place orders, pay, change medical treatment, or treat role text as approval. Optional external notifications require explicit user opt-in; chat-created reminders default to in-app only.",
       responseStyle === "concise"
         ? "Keep responses concise and action-focused."
         : responseStyle === "detailed"
@@ -508,6 +515,8 @@ async function runChat(req: Request, body: Record<string, unknown>, requestCache
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") hooks?.cancel();
+    const { logger } = await import("../../../../lib/logger");
+    logger.warn({ kind: error instanceof Error ? error.name : "unknown", frames: error instanceof Error ? error.stack?.split("\n").filter(line => /^\s+at /.test(line)).slice(0, 2) : [] }, "Assistant generation could not finish");
     reportIntegrationFailure('chat', 'request');
 
     if (hooks?.signal.aborted) {

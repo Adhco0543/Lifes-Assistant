@@ -28,4 +28,4 @@ export function getOrderedTools(profile: {mode?: LifeMode;tool_overrides?: {pinn
   return [...new Set([...pinned, ...config.toolOrder.filter(id => !hidden.has(id))])];
 }
 
-export const ALL_MODE_TOOL_IDS = ['radar', 'chat', 'tasks', 'people', 'memory', 'brief', 'search', 'quotes', 'email', 'projects'] as const;
+export const ALL_MODE_TOOL_IDS = ['radar', 'chat', 'tasks', 'people', 'memory', 'brief', 'search', 'quotes', 'email', 'projects', 'lists', 'reminders', 'trackers', 'materials'] as const;

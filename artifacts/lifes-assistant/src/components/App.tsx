@@ -24,6 +24,11 @@ import ProjectsCenter from './ProjectsCenter';
 import GlobalRadarScanner from './GlobalRadarScanner';
 import RadarCenter from './RadarCenter';
 import ConnectionsHub from './ConnectionsHub';
+import { LifeProvider } from './life/LifeContext';
+import { ReminderBanner } from './life/LifeShared';
+const ListsView = lazy(() => import('./life/ListsView'));
+const RemindersView = lazy(() => import('./life/RemindersView'));
+const TrackersView = lazy(() => import('./life/TrackersView'));
 import type { OpenLoop } from '../lib/backend';
 
 type ViewType =
@@ -44,6 +49,9 @@ type ViewType =
   | 'search'
   | 'people'
   | 'projects'
+  | 'lists'
+  | 'reminders'
+  | 'trackers'
   | 'onboarding';
 
  const ASSISTANT_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
@@ -57,6 +65,9 @@ type ViewType =
   { id: 'chat', label: 'Chat', icon: '✦' },
   { id: 'memory', label: 'Memory', icon: '◉' },
   { id: 'tasks', label: 'Tasks', icon: '✓' },
+  { id: 'lists', label: 'Lists', icon: '☰' },
+  { id: 'reminders', label: 'Reminders', icon: '◷' },
+  { id: 'trackers', label: 'Trackers', icon: '▥' },
   { id: 'receipts', label: 'Action Ledger', icon: '≡' },
 ];
 
@@ -82,6 +93,9 @@ const VIEW_LABELS: Partial<Record<ViewType, string>> = {
   search: 'Workspace search',
   people: 'People',
   projects: 'Projects',
+  lists: 'Lists',
+  reminders: 'Reminders',
+  trackers: 'Trackers',
 };
 
 function detectDevice(): 'desktop' | 'tablet' | 'phone' | 'unknown' {
@@ -320,6 +334,18 @@ export const App: React.FC = () => {
     const openProjects = () => navigate('projects');
     const openNotes = () => navigate('notes');
     const openMemory = () => navigate('memory');
+    const openSettings = () => navigate('settings');
+    const openLists = () => navigate('lists');
+    const openReminders = () => navigate('reminders');
+    const openTrackers = () => navigate('trackers');
+    const onWorkerMessage = (event: MessageEvent) => {
+      if (event.data && typeof event.data === 'object' && (event.data as { type?: unknown }).type === 'bella-open-reminders') navigate('reminders');
+    };
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
+    window.addEventListener('open-settings', openSettings);
+    window.addEventListener('open-lists', openLists);
+    window.addEventListener('open-reminders', openReminders);
+    window.addEventListener('open-trackers', openTrackers);
 
     window.addEventListener('open-quote-builder', openQuote);
     window.addEventListener('open-email', openEmail);
@@ -341,6 +367,11 @@ export const App: React.FC = () => {
       window.removeEventListener('open-projects', openProjects);
       window.removeEventListener('open-notes', openNotes);
       window.removeEventListener('open-memory', openMemory);
+      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
+      window.removeEventListener('open-settings', openSettings);
+      window.removeEventListener('open-lists', openLists);
+      window.removeEventListener('open-reminders', openReminders);
+      window.removeEventListener('open-trackers', openTrackers);
     };
   }, [navigate]);
 
@@ -432,7 +463,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <>
+    <LifeProvider key={effectiveUserId} uid={effectiveUserId}>
       <GlobalRadarScanner userId={effectiveUserId} />
       <a href="#workspace-main" className="skip-workspace">Skip to workspace</a>
       <div className="shell">
@@ -555,6 +586,7 @@ export const App: React.FC = () => {
                 .catch(error => setSyncError(error instanceof Error ? error.message : "Workspace is still unavailable."));
             }}>Retry connection</button>
         </div>}
+        <ReminderBanner onOpen={() => navigate('reminders')} />
         <section className="content" key={effectiveUserId}>
           {currentView === 'home' && (
             <LifeAssistantHome
@@ -591,6 +623,9 @@ export const App: React.FC = () => {
           {currentView === 'search' && <WorkspaceSearch onNavigate={navigate} />}
           {currentView === 'people' && <PeopleCenter />}
           {currentView === 'projects' && <ProjectsCenter />}
+          {currentView === 'lists' && <React.Suspense fallback={<div className="loading" role="status">Loading lists…</div>}><ListsView /></React.Suspense>}
+          {currentView === 'reminders' && <React.Suspense fallback={<div className="loading" role="status">Loading reminders…</div>}><RemindersView /></React.Suspense>}
+          {currentView === 'trackers' && <React.Suspense fallback={<div className="loading" role="status">Loading trackers…</div>}><TrackersView /></React.Suspense>}
         </section>
       </main>
 
@@ -865,7 +900,7 @@ export const App: React.FC = () => {
         }
       `}</style>
       </div>
-    </>
+    </LifeProvider>
   );
 };
 

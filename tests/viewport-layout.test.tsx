@@ -37,7 +37,7 @@ describe("bounded viewport layout contract", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Continue", exact: true })));
     expect(screen.getByRole("heading", { name: /How do you mostly/ })).toBeTruthy();
     fireEvent.keyDown(mix, { key: "Enter" });
-    expect(screen.getByRole("heading", { name: /What do you most often/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Want Bella to fit how you work/ })).toBeTruthy();
   });
   it("requires a bounded scrollport on standalone auth, legal, loading and recovery screens", () => {
     for (const path of ["app/LegalPage.tsx", "app/error.tsx", "app/not-found.tsx", "components/ManagedAuth.tsx", "components/LoadingSkeleton.tsx", "components/error-boundary.tsx"]) {

@@ -6,6 +6,7 @@
 // chat route pick them up automatically.
 
 import type { ActionClass } from './policy';
+import { LIFE_TOOLS, cleanLifeTool } from '../../../lib/life-tools';
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -36,6 +37,7 @@ function schema(properties: Record<string, unknown>): JsonSchema {
 }
 
 export const TOOLS: ToolDefinition[] = [
+  ...LIFE_TOOLS,
   // ---- Reads ---------------------------------------------------------------
   {
     name: 'list_open_items',
@@ -242,6 +244,8 @@ export type CleanArgs = Record<string, unknown>;
 
 /** Returns cleaned args or a user-facing error string. */
 export function cleanToolArgs(name: string, raw: unknown): { ok: true; args: CleanArgs } | { ok: false; error: string } {
+  const lifeTool = cleanLifeTool(name, raw);
+  if (lifeTool) return lifeTool;
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const fail = (error: string) => ({ ok: false as const, error });
 

@@ -1,6 +1,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
+import { useOptionalLife } from './life/LifeContext';
 
 type SearchItem = {
   id: string;
@@ -16,6 +17,9 @@ interface WorkspaceSearchProps {
 }
 
 const destinationForKind = (kind: string) => {
+  if (kind === 'list') return 'lists';
+  if (kind === 'reminder' || kind === 'reminder_occurrence') return 'reminders';
+  if (kind === 'tracker' || kind === 'tracker_entry') return 'trackers';
   if (kind === 'task') return 'tasks';
   if (kind === 'note') return 'notes';
   if (kind === 'quote') return 'quotes';
@@ -41,6 +45,7 @@ const titleFromData = (kind: string, data: Record<string, unknown>) => {
 };
 
 export default function WorkspaceSearch({ onNavigate }: WorkspaceSearchProps) {
+  const life = useOptionalLife();
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<SearchItem[]>([]);
   const [status, setStatus] = useState('Loading your workspace…');
@@ -60,7 +65,8 @@ export default function WorkspaceSearch({ onNavigate }: WorkspaceSearchProps) {
 
         if (!active) return;
 
-        const recordItems: SearchItem[] = records.map((record) => {
+        const combined = [...records, ...Object.values(life?.snapshot?.records || {}).flat()];
+        const recordItems: SearchItem[] = combined.filter((record, index) => combined.findIndex(item => item.id === record.id) === index).map((record) => {
           const data = (record.data || {}) as Record<string, unknown>;
           const kind = String(record.kind || 'workspace');
           return {
@@ -112,7 +118,7 @@ export default function WorkspaceSearch({ onNavigate }: WorkspaceSearchProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [life?.snapshot]);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();

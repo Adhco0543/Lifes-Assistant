@@ -6,3 +6,5 @@
 - [Retiring unused artifacts](artifact-retirement.md) — validated empty service lists retire managed workflows while retaining required artifact identity metadata.
 - [Full-screen reachability](viewport-reachability.md) — tall viewport smoke tests missed an unreachable onboarding footer; check short heights, enlarged text and action hit targets.
 - [Text zoom simulation](testing-text-zoom.md) — mixed rem/pixel typography requires computed-size doubling to test text reflow; root-only enlargement misses fixed-pixel controls.
+- [Bella's product vision](bella-product-vision.md) — an all-around assistant for anyone's day, not a contractor-only app; role setups are editable suggestions, not permission grants.
+- [Real AI verification quota](ai-verification-quota.md) — provider limits can be shared across fictional users/models; pace live checks without weakening app limits or duplicating actions.

@@ -102,6 +102,12 @@ export async function callAiResponse(payload: Record<string, any>, hooks?: AiStr
       } catch (error) {
         if (hooks?.signal?.aborted || emitted) throw error;
         const status = error instanceof OpenAI.APIError ? error.status ?? 503 : 503;
+        if (error instanceof OpenAI.APIError) {
+          const { logger } = await import("./logger");
+          const details = error as unknown as { code?: string; param?: string };
+          const safe = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_.[\]-]{1,120}$/.test(value) ? value : undefined;
+          logger.warn({ status, code: safe(details.code), param: safe(details.param) }, "AI transport rejected a request");
+        }
         lastStatus = status;
         if (payload.tools?.length && [400, 404, 422].includes(status)) {
           try {

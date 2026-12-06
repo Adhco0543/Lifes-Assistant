@@ -9,6 +9,22 @@ import { createSourceLoop } from "../lib/radar-loop-store";
 import { removeConversation } from "./conversations";
 
 const router = Router();
+async function protectLifeData(store: DocumentStore, path: string, id: string | undefined, data?: Record<string, unknown>) {
+  const previous = id ? await store.getDocument(`users/${store.userId}/${path}/${id}`) : null;
+  const reserved = new Set(["list", "reminder", "reminder_occurrence", "tracker", "tracker_entry", "reminder_delivery"]);
+  if (reserved.has(String(data?.kind)) || reserved.has(String(previous?.data.kind)) ||
+    (path === "settings" && (id === "web-push" || id?.startsWith("life-"))) ||
+    (path === "events" && id?.startsWith("life-"))) {
+    throw new DocumentStoreError("Use the validated workspace action endpoint for this item.", 403);
+  }
+  if (path === "profile" && data?.profile && typeof data.profile === "object") {
+    const profile = data.profile as Record<string, unknown>, old = (previous?.data.profile || {}) as Record<string, unknown>;
+    for (const key of ["tailoredSetup", "tailoringInvitationDismissed"]) {
+      if (key in profile && JSON.stringify(profile[key]) !== JSON.stringify(old[key])) throw new DocumentStoreError("Review tailored preferences before applying them.", 403);
+      if (key in old) profile[key] = old[key];
+    }
+  }
+}
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new DocumentStoreError("An object is required.", 400);
   return value as Record<string, unknown>;
@@ -112,8 +128,11 @@ router.post("/documents", async (req, res, next) => {
     const data = object(body.data);
     if (path === "profile") Object.assign(data, { email: user.email || "", displayName: user.displayName || "", emailVerified: user.emailVerified === true });
     const store = new DocumentStore(user.uid);
-    const docId = path === "openLoops" ? await createSourceLoop(store, data)
-      : await store.createDocument(`users/${user.uid}/${path}`, data, id);
+    const docId = await store.transaction(async tx => {
+      await protectLifeData(tx, path, id, data);
+      return path === "openLoops" ? createSourceLoop(tx, data)
+        : tx.createDocument(`users/${user.uid}/${path}`, data, id);
+    });
     res.status(201).json({ id: docId });
   } catch (error) { next(error); }
 });
@@ -128,8 +147,12 @@ router.patch("/documents", async (req, res, next) => {
     validateDocumentId(id);
     const data = object(body.data);
     if (path === "profile") Object.assign(data, { email: user.email || "", displayName: user.displayName || "", emailVerified: user.emailVerified === true });
-    await new DocumentStore(user.uid).patchDocument(`users/${user.uid}/${path}/${id}`, data,
-      body.version === undefined ? undefined : string(body.version));
+    const store = new DocumentStore(user.uid);
+    await store.transaction(async tx => {
+      await protectLifeData(tx, path, id, data);
+      await tx.patchDocument(`users/${user.uid}/${path}/${id}`, data,
+        body.version === undefined ? undefined : string(body.version));
+    });
     res.json({ ok: true });
   } catch (error) { next(error); }
 });
@@ -141,6 +164,7 @@ router.delete("/documents", async (req, res, next) => {
     if (path === "chatRequests") throw new DocumentStoreError("Chat request state is server-owned.", 403);
     const id = string(req.query.docId);
     validateDocumentId(id);
+    await protectLifeData(new DocumentStore(user.uid), path, id);
     if (path === "conversations") await removeConversation(user.uid, id);
     else await new DocumentStore(user.uid).deleteDocument(`users/${user.uid}/${path}/${id}`);
     res.json({ ok: true });

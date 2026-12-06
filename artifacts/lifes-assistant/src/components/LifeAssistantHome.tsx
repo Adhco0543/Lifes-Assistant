@@ -4,6 +4,8 @@ import { queueAssistantPrompt } from '../lib/assistantPrompt';
 import { firebaseBackend, type OpenLoop } from '../lib/backend';
 import HoldToTalk from './HoldToTalk';
 import LifeRadarPanel from './LifeRadarPanel';
+import { useOptionalLife } from './life/LifeContext';
+import LifeHomeStrip from './life/LifeHomeStrip';
 import { DEFAULT_LIFE_PREFERENCES, MODE_TOOL_ORDER, MODE_PLACEHOLDERS, TRY_ASKING_BY_MODE, getVisibleTools, normalizeLifePreferences, scoreRadarItem, type LifePreferences } from '../lib/lifePreferences';
 
 interface LifeAssistantHomeProps {
@@ -30,6 +32,11 @@ const QUICK_ACTIONS = [
   { id: 'search', icon: '⌕', title: 'Search', detail: 'Find saved tasks, notes, people, and conversations.' },
   { id: 'quotes', icon: '▤', title: 'Build a quote', detail: 'Turn scope, labor, and materials into a draft.' },
   { id: 'email', icon: '↗', title: 'Email drafts', detail: 'Write a message for your approval.' },
+  { id: 'lists', icon: '☰', title: 'Lists', detail: 'Groceries, shopping and job materials.' },
+  { id: 'reminders', icon: '◷', title: 'Reminders', detail: 'Exact times, repeats and time zones.' },
+  { id: 'trackers', icon: '▥', title: 'Trackers', detail: 'Callbacks, jobs, forms and logs.' },
+  { id: 'materials', icon: '▦', title: 'Materials', detail: 'Estimate quantities for a job.' },
+  { id: 'projects', icon: '▦', title: 'Projects', detail: 'Keep project steps and context together.' },
 ];
 
 export default function LifeAssistantHome({
@@ -76,10 +83,20 @@ export default function LifeAssistantHome({
     return () => { active = false; };
   }, [userId]);
 
+  const life = useOptionalLife();
+  const tailoring = life?.snapshot?.tailoring || null;
   const orderedActions = useMemo(() => {
-    return getVisibleTools(preferences, QUICK_ACTIONS);
-  }, [preferences]);
-  const coreActions = orderedActions.filter((action) => MODE_TOOL_ORDER[preferences.mode].includes(action.id) || preferences.tool_overrides.pinned.includes(action.id));
+    if (!tailoring) return getVisibleTools(preferences, QUICK_ACTIONS);
+    // Personal pins/hides always win over the accepted tailored setup.
+    const hidden = new Set([...tailoring.hiddenTools, ...preferences.tool_overrides.hidden]);
+    preferences.tool_overrides.pinned.forEach((id) => { if (!preferences.tool_overrides.hidden.includes(id)) hidden.delete(id); });
+    const order = [...preferences.tool_overrides.pinned, ...tailoring.toolOrder];
+    return QUICK_ACTIONS.filter((tool) => !hidden.has(tool.id) && order.includes(tool.id))
+      .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  }, [preferences, tailoring]);
+  const coreActions = tailoring ? orderedActions : orderedActions.filter((action) => MODE_TOOL_ORDER[preferences.mode].includes(action.id) || preferences.tool_overrides.pinned.includes(action.id));
+  const examplePrompts = tailoring?.examplePrompts?.length ? tailoring.examplePrompts : TRY_ASKING_BY_MODE[preferences.mode];
+  const placeholder = tailoring?.placeholderText || MODE_PLACEHOLDERS[preferences.mode];
 
   useEffect(() => {
     let active = true;
@@ -184,8 +201,8 @@ export default function LifeAssistantHome({
 
   const topLoop = useMemo(() => {
     if (!todayLoops.length) return null;
-    return [...todayLoops].sort((a, b) => scoreRadarItem(b, preferences) - scoreRadarItem(a, preferences))[0];
-  }, [todayLoops, preferences]);
+    return [...todayLoops].sort((a, b) => scoreRadarItem(b, preferences, Date.now(), tailoring?.radarFocus) - scoreRadarItem(a, preferences, Date.now(), tailoring?.radarFocus))[0];
+  }, [todayLoops, preferences, tailoring]);
   const waitingCount = todayLoops.filter((loop) => loop.status === 'waiting').length;
   const todayLabel = useMemo(
     () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
@@ -322,7 +339,7 @@ export default function LifeAssistantHome({
               onKeyDown={(event) => {
                 if (event.key === 'Enter') launchCommand();
               }}
-              placeholder={MODE_PLACEHOLDERS[preferences.mode]}
+              placeholder={placeholder}
               aria-label="Tell Life's Assistant what you want done"
             />
             <button onClick={launchCommand} disabled={!command.trim()}>Go</button>
@@ -330,6 +347,11 @@ export default function LifeAssistantHome({
           <HoldToTalk onUseTranscript={setCommand} />
         </section>
 
+        <LifeHomeStrip onNavigate={onNavigate} />
+
+        {tailoring && tailoring.radarFocus.length > 0 && (
+          <p className="radar-focus" aria-label="Life Radar focus">Radar is watching for: {tailoring.radarFocus.join(' · ')}</p>
+        )}
         <LifeRadarPanel userId={userId} onNavigate={onNavigate} />
 
         <section className="today-section">
@@ -391,7 +413,7 @@ export default function LifeAssistantHome({
               <h3>Start naturally. No commands required.</h3>
             </div>
             <div className="prompt-list">
-              {TRY_ASKING_BY_MODE[preferences.mode].map((prompt) => (
+              {examplePrompts.map((prompt) => (
                 <button key={prompt} onClick={() => { queueAssistantPrompt(userId, prompt); onNavigate('chat'); }}>
                   <span>“{prompt}”</span>
                   <span>→</span>
@@ -408,13 +430,14 @@ export default function LifeAssistantHome({
             <div className="focus-list">
               <button onClick={() => onNavigate('radar')}><span>1</span><strong>Check what needs attention</strong><small>Open Life Radar</small></button>
               {recentItems[0] && <button onClick={() => openRecentItem(recentItems[0])}><span>2</span><strong>Continue {recentItems[0].title}</strong><small>Pick up where you stopped</small></button>}
-              <button onClick={() => startPrompt(TRY_ASKING_BY_MODE[preferences.mode][0])}><span>{recentItems[0] ? '3' : '2'}</span><strong>{TRY_ASKING_BY_MODE[preferences.mode][0]}</strong><small>Start in under 30 seconds</small></button>
+              <button onClick={() => startPrompt(examplePrompts[0])}><span>{recentItems[0] ? '3' : '2'}</span><strong>{examplePrompts[0]}</strong><small>Start in under 30 seconds</small></button>
             </div>
           </div>
         </section>
       </div>
 
       <style jsx>{`
+        .radar-focus { margin: 18px 0 -6px; color: #b8c9bd; font-size: .8rem; }
         .home-page {
           height: 100%;
           overflow-y: auto;

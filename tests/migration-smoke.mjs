@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { paceAiSmoke } from "./ai-smoke-pacing.mjs";
 import { globSync, mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { assertReachable, doubleText } from "./viewport-scenarios.mjs";
@@ -50,6 +51,11 @@ async function openSidebar(page) {
   if (await toggle.isVisible() && !(await page.locator(".sidebar").getAttribute("class")).includes("open")) await toggle.click();
 }
 async function send(page, input) {
+  await paceAiSmoke();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('button[aria-label="Send message"]');
+    return button && !button.disabled;
+  });
   if (phone) await page.getByRole("button", { name: "Send message", exact: true }).click();
   else await input.press("Enter");
 }
@@ -162,6 +168,7 @@ try {
   const beforeRevision = await taskIds();
   assert.equal(beforeRevision.length, 1);
   const regenerated = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.revisionOf?.kind === "regenerate", { timeout: 120000 });
+  await paceAiSmoke();
   await page.getByRole("button", { name: "Regenerate", exact: true }).last().click();
   const regeneration = await completedReply(await regenerated);
   assert.equal(regeneration.actions?.length || 0, 0);
@@ -186,13 +193,15 @@ try {
   await page.screenshot({ path: "generated-artifacts/stage2-sources-desktop.png" });
   console.info(`PASS: real web search returned ${webData.sources.length} provider source links in the chat UI.`);
   const stopPrompt = "Write a long numbered list of 100 fictional garden planning suggestions, with a full sentence for every item. This is a streaming cancellation test; do not use tools.";
+  const previousReplies = await page.locator(".message-assistant .message-bubble:not(.typing)").count();
   await input.fill(stopPrompt);
   const stoppedReply = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.message === stopPrompt, { timeout: 120000 });
   await send(page, input);
   await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   const streamingResponse = await stoppedReply;
-  await page.screenshot({ path: "generated-artifacts/stage2-streaming-desktop.png" });
+  await page.waitForFunction(previous => document.querySelectorAll(".message-assistant .message-bubble:not(.typing)").length > previous, previousReplies);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.screenshot({ path: "generated-artifacts/stage2-streaming-desktop.png" });
   const stopped = await completedReply(streamingResponse);
   assert.equal(stopped.cancelled, true);
   assert.ok(stopped.message.length > 0);

@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { FirestoreRestClient, type FirestoreDocument, type FirestoreValue } from './firestoreRest';
 import { decide, localMinutesFor, type PolicyResult, type PolicySettings } from './policy';
 import { cleanToolArgs, TOOL_INDEX, type CleanArgs } from './registry';
+import { runLifeTool, LIFE_TOOLS } from '../../../lib/life-tools';
 
 export interface ToolCallRequest {
   callId: string;
@@ -360,7 +361,11 @@ async function sendEmail(args: CleanArgs): Promise<ExecOutcome> {
   };
 }
 
-async function runTool(store: Store, uid: string, name: string, args: CleanArgs, now: number): Promise<ExecOutcome> {
+async function runTool(store: Store, uid: string, name: string, args: CleanArgs, now: number, callId: string): Promise<ExecOutcome> {
+  if (LIFE_TOOLS.some(tool => tool.name === name)) {
+    const outcome = await runLifeTool(store, name, args, callId);
+    if (outcome) return outcome;
+  }
   switch (name) {
     case 'list_open_items': return listOpenItems(store, uid, args, now);
     case 'find_records': return findRecords(store, uid, args);
@@ -511,7 +516,7 @@ export class ToolExecutor {
     }
 
     try {
-      const outcome = await runTool(this.store, uid, call.name, args, at);
+      const outcome = await runTool(this.store, uid, call.name, args, at, call.callId);
       const receipt: ActionReceipt = {
         ...base,
         summary: outcome.summary,

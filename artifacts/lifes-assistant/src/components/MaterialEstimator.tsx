@@ -4,6 +4,7 @@ import { useAppIntegration, useResponsive } from '../lib/hooks';
 import { businessProfileManager, BusinessProfile } from '../lib/businessProfile';
 import { firebaseBackend } from '../lib/backend';
 import { RichMedia } from './Richmedia';
+import { useOptionalLife } from './life/LifeContext';
 
 interface MaterialEstimatorProps {
   userId: string;
@@ -48,6 +49,21 @@ interface MeasurementData {
 export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) => {
   const { isMobile } = useResponsive();
   const integration = useAppIntegration(userId);
+  const life = useOptionalLife();
+  const [listStatus, setListStatus] = useState('');
+  const saveAsList = async (estimate: Estimate) => {
+    if (!life) return;
+    setListStatus('Saving materials list…');
+    const result = await life.run('list.save', {
+      title: estimate.projectName + ' materials',
+      category: 'materials',
+      items: estimate.materials.map((m, index) => ({ label: m.name, quantity: Number.isFinite(m.quantity) ? m.quantity : null, unit: m.unit || '', note: '', section: m.category ? m.category.charAt(0).toUpperCase() + m.category.slice(1) : '', checked: false, order: index })),
+      ...(estimate.workspaceProjectId ? { projectId: estimate.workspaceProjectId } : {}),
+      isEstimate: true,
+      assumptions: ['Quantities come from the material estimate for ' + estimate.projectName + '. Check measurements and waste before buying.', 'Estimated prices are not carried over; confirm with your supplier.'],
+    }, 'Save ' + estimate.projectName + ' as a materials list');
+    setListStatus(result ? 'Saved as a materials list. Open Lists to check items off or turn it into a quote.' : 'Not saved yet. See the pending change on the Lists screen to retry.');
+  };
 
   const [, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [view, setView] = useState<'input' | 'estimate' | 'history'>('input');
@@ -721,7 +737,10 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
               <button className="btn-back" onClick={() => setView('input')}>
                 New Estimate
               </button>
+              {life && <button className="btn-back" onClick={() => void saveAsList(selectedEstimate)}>Save as materials list</button>}
+              {life && <button className="btn-back" onClick={() => window.dispatchEvent(new CustomEvent('open-lists'))}>Open Lists</button>}
             </div>
+            {listStatus && <p role="status" style={{ marginTop: 10, color: '#b8c9bd', fontSize: '.85rem' }}>{listStatus}</p>}
           </div>
         )}
 

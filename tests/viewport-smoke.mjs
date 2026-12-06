@@ -41,8 +41,8 @@ try {
     const session = await (await context.request.get(base + "/api/session")).json();
     assert.equal(session.developmentTestAuth, true);
     assert.match(session.user.uid, /^test_/);
-    for (let step = 0; step < 6; step++) {
-      await page.waitForFunction(index => document.querySelector(".progress-row strong")?.textContent === `${index + 1} / 6`, step);
+    for (let step = 0; step < 7; step++) {
+      await page.waitForFunction(index => document.querySelector(".progress-row strong")?.textContent === `${index + 1} / 7`, step);
       await zoom();
       const action = page.locator("footer .next");
       // No scrolling into view here: actions must be visible immediately.
@@ -51,12 +51,12 @@ try {
         await page.getByRole("button", { name: /Mix of both/ }).click();
         await page.waitForFunction(() => document.activeElement === document.querySelector("footer .next"));
         assert.equal(await page.locator(".selection-feedback").textContent().then(text => text.trim()), "Mix of both selected.");
-        assert.equal(await page.locator(".progress-row strong").textContent(), "1 / 6", "Selection must not auto-advance");
+        assert.equal(await page.locator(".progress-row strong").textContent(), "1 / 7", "Selection must not auto-advance");
         await page.screenshot({ path: `/tmp/onboarding-${label}.png` });
       }
-      if (step === 1) await page.locator(".option-grid button").first().click();
-      if (step === 2) await page.getByRole("button", { name: /Chat \/ type/ }).click();
-      if (step === 3) {
+      if (step === 2) await page.locator(".option-grid button").first().click();
+      if (step === 3) await page.getByRole("button", { name: /Chat \/ type/ }).click();
+      if (step === 4) {
         await page.getByLabel("A short note (optional)").fill("Fictional short-window regression check.");
         // Model a keyboard that resizes only the Visual Viewport, not innerHeight.
         await page.evaluate(() => {
@@ -69,11 +69,11 @@ try {
           window.visualViewport.dispatchEvent(new Event("resize"));
         });
       }
-      if (step === 4) await page.getByRole("button", { name: /Step-by-step detail/ }).click();
+      if (step === 5) await page.getByRole("button", { name: /Step-by-step detail/ }).click();
       await assertReachable(action);
       assert.equal(await action.isEnabled(), true);
       await action.click(); steps++;
-      if (step < 5) await page.waitForFunction(index => document.querySelector(".progress-row strong")?.textContent === `${index + 2} / 6`, step);
+      if (step < 6) await page.waitForFunction(index => document.querySelector(".progress-row strong")?.textContent === `${index + 2} / 7`, step);
     }
     await page.locator(".sidebar").waitFor({ state: "attached" });
     async function navigate(label) {
@@ -114,7 +114,7 @@ try {
     await page.getByRole("heading", { name: "Welcome Back" }).waitFor();
     assert.equal((await context.request.get(base + "/api/session")).status(), 401);
     assert.deepEqual(errors, []);
-    console.info(`PASS ${label}: all six onboarding actions visible/uncovered and advanced; auth/legal/panel/account actions reachable; keyboard-overlay simulation; fictional account removed.`);
+    console.info(`PASS ${label}: all seven onboarding actions visible/uncovered and advanced; auth/legal/panel/account actions reachable; keyboard-overlay simulation; fictional account removed.`);
     await context.close();
   }
 } finally { await browser.close(); }

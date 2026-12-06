@@ -13,6 +13,7 @@ import { DocumentStoreError } from "./lib/document-store";
 import assistantRouter from "./routes/assistant";
 import accountRouter from "./routes/account";
 import conversationRouter from "./routes/conversations";
+import lifeRouter from "./routes/life";
 import { AccountDeletionError } from "./lib/account-lifecycle";
 import { securityHeaders } from "../../../config/security-headers.mjs";
 
@@ -49,7 +50,7 @@ app.use(
   })),
 );
 app.use("/api", requireSession);
-app.use("/api", express.json({ limit: "4mb", type: "application/json" }), documentRouter, assistantRouter, accountRouter, conversationRouter);
+app.use("/api", express.json({ limit: "4mb", type: "application/json" }), documentRouter, assistantRouter, accountRouter, conversationRouter, lifeRouter);
 app.use("/api", express.raw({ type: () => true, limit: "26mb" }), importedRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

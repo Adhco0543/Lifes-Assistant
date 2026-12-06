@@ -3,6 +3,8 @@ import { authenticatedFetch as fetch } from '../lib/authenticatedFetch';
 import React, { useEffect, useRef, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 import { updateUserProfile } from '../lib/profile';
+import TailoringEditor from './life/TailoringEditor';
+import { postCommand, normalizeSetup, type Setup } from '../lib/lifeApi';
 import { normalizeLifePreferences, PRIMARY_SLIPS, type CapturePreference, type LifeMode } from '../lib/lifePreferences';
 
 interface ProgressiveOnboardingProps {
@@ -11,12 +13,16 @@ interface ProgressiveOnboardingProps {
   onStepChange?: (step: number) => void;
 }
 
-type StepId = 'mode' | 'slips' | 'capture' | 'focus' | 'responseStyle' | 'review';
+type StepId = 'mode' | 'tailor' | 'slips' | 'capture' | 'focus' | 'responseStyle' | 'review';
 
 const steps: Array<{ id: StepId; title: string; kicker: string; description: string }> = [
   {
     id: 'mode', title: 'How do you mostly want to use Life’s Assistant?', kicker: 'YOUR MODE',
     description: 'Bella will ask a few short questions, one at a time. You can change these answers later.',
+  },
+  {
+    id: 'tailor', title: 'Want Bella to fit how you work?', kicker: 'OPTIONAL SETUP',
+    description: 'Describe your day and review a suggested setup. Nothing is saved until you confirm it and finish. You can skip this and do it later in Settings.',
   },
   {
     id: 'slips', title: 'What do you most often forget or let sit too long?', kicker: 'YOUR PRIORITIES',
@@ -52,6 +58,8 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
   const [focus, setFocus] = useState('');
   const [responseStyle, setResponseStyle] = useState<'concise' | 'balanced' | 'detailed' | null>(null);
   const [saving, setSaving] = useState(false);
+  const [tailorSetup, setTailorSetup] = useState<Setup | null>(null);
+  const [tailorEditing, setTailorEditing] = useState(false);
   const [status, setStatus] = useState('');
   const [bellaReply, setBellaReply] = useState('');
   const [bellaReplyLoading, setBellaReplyLoading] = useState(false);
@@ -78,6 +86,7 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
         if (draft.capturePref === 'chat' || draft.capturePref === 'voice' || draft.capturePref === 'forward') {
           setCapturePref(draft.capturePref);
         }
+        if (draft.tailorSetup && typeof draft.tailorSetup === 'object') setTailorSetup(normalizeSetup(draft.tailorSetup));
         if (typeof draft.focus === 'string') setFocus(draft.focus.slice(0, 240));
         if (draft.responseStyle === 'concise' || draft.responseStyle === 'balanced' || draft.responseStyle === 'detailed') {
           setResponseStyle(draft.responseStyle);
@@ -99,11 +108,12 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
         capturePref,
         focus,
         responseStyle,
+        tailorSetup,
       }));
     } catch {
       // The form remains usable when session storage is disabled.
     }
-  }, [draftKey, loadedForUser, userId, stepIndex, mode, primarySlips, capturePref, focus, responseStyle]);
+  }, [draftKey, loadedForUser, userId, stepIndex, mode, primarySlips, capturePref, focus, responseStyle, tailorSetup]);
 
   const step = steps[stepIndex];
   const progress = ((stepIndex + 1) / steps.length) * 100;
@@ -208,6 +218,21 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
       };
 
       await updateUserProfile(userId, profile);
+      if (tailorSetup) {
+        const requestId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now());
+        const payload = { confirmed: true, setup: { ...tailorSetup, mode: choices.mode } };
+        try {
+          await postCommand(requestId, 'tailoring.apply', payload);
+        } catch (error) {
+          // Never lose a reviewed setup: keep it as a visible pending change with Retry in Settings.
+          try {
+            const pendingKey = `life-pending-commands:${userId}`;
+            const existing = JSON.parse(localStorage.getItem(pendingKey) || '[]');
+            existing.push({ requestId, action: 'tailoring.apply', payload, label: 'Save how Bella works for me (from setup)', error: error instanceof Error ? error.message : 'Could not save your tailored setup.', conflict: false, offline: false, at: Date.now() });
+            localStorage.setItem(pendingKey, JSON.stringify(existing));
+          } catch { /* storage unavailable */ }
+        }
+      }
       void firebaseBackend.saveDraft('assistant-preferences', { ...profile, timezone: timeZone }).catch(error => console.warn('Optional preferences backup failed:', error));
       try {
         localStorage.setItem(`lifes-assistant-preferences:${userId}`, JSON.stringify(profile));
@@ -248,6 +273,7 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
     setBellaReply('');
     setBellaReplyLoading(false);
     if (step.id === 'mode') setMode('mix');
+    if (step.id === 'tailor') { setTailorSetup(null); setTailorEditing(false); }
     if (step.id === 'slips') setPrimarySlips([]);
     if (step.id === 'capture') setCapturePref('');
     if (step.id === 'focus') setFocus('');
@@ -318,6 +344,26 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
                 {mode ? `${mode === 'everyday' ? 'Everyday / Personal' : mode === 'business' ? 'Business / Freelance / Contractor' : 'Mix of both'} selected.` : 'Choose one option to continue.'}
               </p>
             </>
+          )}
+
+          {step.id === 'tailor' && (
+            <div style={{ marginTop: 24 }}>
+              {tailorSetup && !tailorEditing ? (
+                <div className="confirmation-card">
+                  <span className="confirm-check" aria-hidden="true">✓</span>
+                  <p>Reviewed: <strong>{tailorSetup.roleSummary}</strong>. It will be saved when you finish setup.</p>
+                  <small>{tailorSetup.starterLists.length} starter list(s), {tailorSetup.starterTrackers.length} tracker(s).</small>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                    <button type="button" className="back" onClick={() => setTailorEditing(true)}>Edit setup</button>
+                    <button type="button" className="back" onClick={() => setTailorSetup(null)}>Remove setup</button>
+                  </div>
+                </div>
+              ) : (
+                <TailoringEditor mode={mode || 'mix'} initial={tailorSetup} confirmLabel="Use this setup"
+                  onCancel={tailorEditing ? () => setTailorEditing(false) : undefined}
+                  onConfirm={(next) => { setTailorSetup(next); setTailorEditing(false); requestAnimationFrame(() => continueRef.current?.focus({ preventScroll: true })); return true; }} />
+              )}
+            </div>
           )}
 
           {step.id === 'slips' && (
@@ -400,10 +446,11 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
             <div className="review-list">
               {[
                 ['Mode', mode === 'everyday' ? 'Everyday / Personal' : mode === 'business' ? 'Business / Freelance / Contractor' : 'Mix of both', 0],
-                ['Priorities', primarySlips.length ? primarySlips.map((id) => PRIMARY_SLIPS.find((item) => item.id === id)?.label).filter(Boolean).join(', ') : 'Skipped', 1],
-                ['Capture', capturePref ? (capturePref === 'forward' ? 'Forward emails or notes later' : capturePref) : 'Skipped', 2],
-                ['Focus', focus.trim() || 'Skipped', 3],
-                ['Answer style', responseStyle || 'Skipped', 4],
+                ['How Bella works for me', tailorSetup ? tailorSetup.roleSummary : 'Skipped (standard layout)', 1],
+                ['Priorities', primarySlips.length ? primarySlips.map((id) => PRIMARY_SLIPS.find((item) => item.id === id)?.label).filter(Boolean).join(', ') : 'Skipped', 2],
+                ['Capture', capturePref ? (capturePref === 'forward' ? 'Forward emails or notes later' : capturePref) : 'Skipped', 3],
+                ['Focus', focus.trim() || 'Skipped', 4],
+                ['Answer style', responseStyle || 'Skipped', 5],
               ].map(([label, answer, editIndex]) => (
                 <div className="review-row" key={String(label)}>
                   <span><strong>{String(label)}</strong><small>{String(answer)}</small></span>
@@ -587,7 +634,7 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
         .review-row span, .review-row small { display: grid; gap: 4px; }
         .review-row strong { font-size: .72rem; color: #eee; }
         .review-row small { font-size: .68rem; color: #929292; overflow-wrap: anywhere; }
-        .review-row button { min-height: 34px; padding: 0 12px; border: 1px solid #444; border-radius: 8px; color: #ddd; background: #303030; cursor: pointer; }
+        .review-row button { min-height: 44px; padding: 0 12px; border: 1px solid #444; border-radius: 8px; color: #ddd; background: #303030; cursor: pointer; }
         .option-grid {
           margin-top: 28px;
           display: grid;

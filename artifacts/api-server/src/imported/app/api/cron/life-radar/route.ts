@@ -82,6 +82,10 @@ export async function sweepUser(userId: string, foreground = false, requestedTim
 export async function GET(request: Request) {
   if (!isAuthorizedCronRequest(request, process.env.CRON_SECRET)) return Response.json({ error: "Unauthorized." }, { status: 401 });
   try {
+    if (new URL(request.url).searchParams.get("scope") === "reminders") {
+      const { sweepAllReminders } = await import("../../../../../lib/reminder-delivery");
+      return Response.json(await sweepAllReminders());
+    }
     const { pool } = await import("@workspace/db");
     let cursor = "";
     let scanned = 0; let skipped = 0; let failed = 0;
@@ -94,7 +98,9 @@ export async function GET(request: Request) {
       }
       cursor = result.rows[result.rows.length - 1].user_id;
     }
-    return Response.json({ scanned, skipped, failed });
+    const { sweepAllReminders } = await import("../../../../../lib/reminder-delivery");
+    const reminders = await sweepAllReminders();
+    return Response.json({ scanned, skipped, failed, reminders });
   } catch {
     return Response.json({ error: "Scheduled Life Radar could not complete." }, { status: 503 });
   }

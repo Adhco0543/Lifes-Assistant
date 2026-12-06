@@ -193,7 +193,8 @@ export function explainRadarItem(
 export function scoreRadarItem(
   item: { title: string; summary?: string; source?: string; linkedView?: string; status?: string; priority?: string; nextAction?: string; createdAt?: number; updatedAt?: number; dueAt?: number | null; userMarkedImportant?: boolean },
   preferences: LifePreferences,
-  now = Date.now()
+  now = Date.now(),
+  tailoredFocus: string[] = []
 ): number {
   const text = `${item.title} ${item.summary || ''} ${item.source || ''} ${item.linkedView || ''}`.toLowerCase();
   const ageDays = item.createdAt ? Math.max(0, (now - item.createdAt) / (24 * 60 * 60 * 1000)) : 0;
@@ -210,6 +211,8 @@ export function scoreRadarItem(
   else if (/material|room/.test(text)) type = 'material';
   else if (/follow-up|follow up|reply|email|waiting/.test(text)) type = 'personal_followup';
   score *= modeConfig[preferences.mode].radarWeights[type];
+  const focusTerms = tailoredFocus.slice(0, 8).flatMap(focus => focus.toLowerCase().match(/[a-z]{4,}/g) || []).filter(term => !['with', 'from', 'what', 'that', 'this', 'watch', 'open', 'still'].includes(term));
+  if (focusTerms.some(term => text.includes(term))) score *= 1.6;
 
   if (preferences.primary_slips.includes('unsure')) score += 15;
   for (const slip of PRIMARY_SLIPS) {

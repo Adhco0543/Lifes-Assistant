@@ -1,4 +1,5 @@
 import app from "./app";
+import { startReminderSchedule } from "./lib/reminder-delivery";
 import { logger } from "./lib/logger";
 import { startRadarSchedule } from "./lib/radar-schedule";
 
@@ -24,4 +25,5 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
   startRadarSchedule();
+  startReminderSchedule();
 });

@@ -38,6 +38,9 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
   const [status, setStatus] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  // Lines handed off from a materials list arrive unpriced; never show them as $0 estimates.
+  const [unpriced, setUnpriced] = useState<string[]>([]);
+  const needsPricing = unpriced.some((id) => items.some((item) => item.id === id));
 
   const total = useMemo(
     () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
@@ -116,6 +119,11 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
           if (typeof source.projectDescription === 'string') setProjectDescription(source.projectDescription);
           if (typeof source.notes === 'string') setNotes(source.notes);
           if (Array.isArray(source.items)) setItems(source.items as LineItem[]);
+          if (source.requiresPricing === true && Array.isArray(source.items)) {
+            setUnpriced((source.items as LineItem[]).filter((item) => !(Number(item.price) > 0)).map((item) => String(item.id)));
+          } else if (Array.isArray(source.unpricedItemIds)) {
+            setUnpriced(source.unpricedItemIds.map(String));
+          }
           if (typeof source.projectId === 'string') setProjectId(source.projectId);
           if (typeof source.draft === 'string') setDraft(source.draft);
         }
@@ -159,6 +167,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
         items,
         projectId,
         draft,
+        ...(unpriced.length ? { requiresPricing: true, unpricedItemIds: unpriced } : {}),
         updatedAt: Date.now(),
       }).catch(() => {
         // Cloud draft autosave is best-effort; explicit save still has local fallback.
@@ -186,7 +195,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
     }, 650);
 
     return () => window.clearTimeout(timer);
-  }, [hydrated, clientName, projectDescription, notes, items, projectId, draft]);
+  }, [hydrated, clientName, projectDescription, notes, items, projectId, draft, unpriced]);
 
   const addItem = () => {
     const price = Number(itemPrice);
@@ -209,7 +218,15 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
     setStatus('');
   };
 
+  const setLinePrice = (id: string, value: string) => {
+    const price = Number(value);
+    setItems((current) => current.map((item) => item.id === id ? { ...item, price: Number.isFinite(price) && price >= 0 ? price : 0 } : item));
+    if (Number.isFinite(price) && price > 0) setUnpriced((current) => current.filter((entry) => entry !== id));
+    else setUnpriced((current) => current.includes(id) ? current : [...current, id]);
+  };
+
   const createBasicDraft = () => {
+    if (needsPricing) { setStatus('Enter a price for every line marked "Price needed" first.'); return; }
     if (!clientName.trim() || !projectDescription.trim()) {
       setStatus('Enter a client name and project description first.');
       return;
@@ -242,6 +259,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
   };
 
   const polishWithAI = async () => {
+    if (needsPricing) { setStatus('Enter a price for every line marked "Price needed" first.'); return; }
     if (!clientName.trim() || !projectDescription.trim()) {
       setStatus('Enter a client name and project description first.');
       return;
@@ -313,6 +331,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
   };
 
   const saveDraft = async () => {
+    if (needsPricing) { setStatus('This quote still has unpriced lines. Add prices before saving it as a quote.'); return; }
     if (!draft.trim()) {
       setStatus('Create a quote draft first.');
       return;
@@ -436,7 +455,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
               <div style={{ border: '1px solid #353535', borderRadius: '12px', padding: '12px', background: '#2b2b2b' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginBottom: '9px' }}>
                   <strong style={{ fontSize: '0.75rem' }}>Line items</strong>
-                  <strong style={{ fontSize: '0.75rem' }}>{'Total: $' + total.toFixed(2)}</strong>
+                  <strong style={{ fontSize: '0.75rem', color: needsPricing ? '#f2deb3' : undefined }}>{needsPricing ? 'Total: pricing required' : 'Total: $' + total.toFixed(2)}</strong>
                 </div>
 
                 <div style={{ display: 'grid', gap: '6px' }}>
@@ -455,6 +474,11 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
                   </div>
                 </div>
 
+                {needsPricing && (
+                  <div role="status" style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '10px', border: '1px solid #7a6440', background: '#3a3022', color: '#fbefd2', fontSize: '0.72rem', lineHeight: 1.45 }}>
+                    Pricing required. These lines came from a materials list without prices. This is not a priced estimate until you enter a price for each one.
+                  </div>
+                )}
                 {items.length > 0 && (
                   <div style={{ display: 'grid', gap: '6px', marginTop: '10px' }}>
                     {items.map((item) => (
@@ -464,9 +488,16 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
                       >
                         <div>
                           <strong style={{ display: 'block', fontSize: '0.7rem' }}>{item.item}</strong>
-                          <small style={{ color: '#686868', fontSize: '0.61rem' }}>{'$' + item.price.toFixed(2) + ' x ' + item.quantity}</small>
+                          {unpriced.includes(item.id) ? (
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f2deb3', fontSize: '0.66rem', marginTop: '4px' }}>
+                              Price needed, qty {item.quantity}
+                              <input style={{ ...inputStyle, width: '110px', minHeight: '44px', padding: '6px 8px' }} type="number" inputMode="decimal" min="0" step="0.01" aria-label={'Unit price for ' + item.item} onChange={(event) => setLinePrice(item.id, event.target.value)} placeholder="Unit price" />
+                            </label>
+                          ) : (
+                            <small style={{ color: '#9a9a9a', fontSize: '0.61rem' }}>{'$' + item.price.toFixed(2) + ' x ' + item.quantity}</small>
+                          )}
                         </div>
-                        <span style={{ fontSize: '0.7rem' }}>{'$' + (item.price * item.quantity).toFixed(2)}</span>
+                        <span style={{ fontSize: '0.7rem', color: unpriced.includes(item.id) ? '#f2deb3' : undefined }}>{unpriced.includes(item.id) ? 'Unpriced' : '$' + (item.price * item.quantity).toFixed(2)}</span>
                         <button
                           style={{ minHeight: '28px', height: '28px', border: 0, background: 'transparent', color: '#777', cursor: 'pointer' }}
                           onClick={() => setItems((current) => current.filter((entry) => entry.id !== item.id))}

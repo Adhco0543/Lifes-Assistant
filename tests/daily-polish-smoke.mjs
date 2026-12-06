@@ -63,7 +63,7 @@ try {
     ]) await api("/workspace/save-message", "POST", { id, role, content, timestamp, conversationId: "polish-fixture" });
     await api("/documents", "POST", { collectionPath: "records", docId: "polish-task", data: { kind: "task", title: "Fictional accessibility task", status: "open", createdAt: Date.now(), updatedAt: Date.now() } });
     await page.reload(); await page.locator(".sidebar").waitFor({ state: "attached" }); await openMenu(page, mobile);
-    const labels = ["Home", "Chat", "Life Radar", "Focus", "Memory", "Search", "Tasks", "Projects", "People", "Quotes", "Notes", "Email", "Materials", "Connections", "Action Ledger", "Settings"];
+    const labels = ["Home", "Chat", "Life Radar", "Focus", "Memory", "Search", "Tasks", "Lists", "Reminders", "Trackers", "Projects", "People", "Quotes", "Notes", "Email", "Materials", "Connections", "Action Ledger", "Settings"];
     for (const label of labels) {
       await openMenu(page, mobile);
       const workspaceToggle = page.locator(".sidebar .section-toggle");
