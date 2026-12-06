@@ -1,4 +1,5 @@
 import { buildLifeProfileDocument } from "./lifePreferences";
+import { authenticatedFetch } from "./authenticatedFetch";
 
 export interface AppUser { uid: string; email: string | null; displayName: string | null; photoURL?: string | null }
 export interface ChatAttachmentMeta { name: string; type: string; size: number }
@@ -6,6 +7,10 @@ export interface ChatMessage {
   id: string; userId: string; conversationId: string; role: "user" | "assistant";
   content: string; timestamp: number; edited?: boolean; tags?: string[]; starred?: boolean;
   attachments?: ChatAttachmentMeta[];
+  sources?: Array<{ title: string; url: string }>;
+  actions?: import("./chatApiContracts").ChatAction[];
+  incomplete?: boolean;
+  cancelled?: boolean;
 }
 export interface Conversation {
   id: string; userId: string; title: string; businessContext?: string; createdAt: number;
@@ -69,7 +74,7 @@ class Backend {
   async initialize(): Promise<void> {
     if (this.initialized) return;
     this.initialization ??= (async () => {
-      const response = await fetch(apiPath("/session"), { credentials: "same-origin", cache: "no-store" });
+      const response = await authenticatedFetch(apiPath("/session"), { credentials: "same-origin", cache: "no-store" });
       if (response.status === 401) this.setAuthUser(null, this.signOut);
       else {
         if (!response.ok) throw new Error("Your workspace connection is temporarily unavailable.");
@@ -91,7 +96,7 @@ class Backend {
     return () => this.listeners.delete(callback);
   }
   async logout(): Promise<void> {
-    const response = await fetch(apiPath("/session"), { credentials: "same-origin", cache: "no-store" });
+    const response = await authenticatedFetch(apiPath("/session"), { credentials: "same-origin", cache: "no-store" });
     const session = response.ok ? await response.json() : null;
     if (session?.developmentTestAuth && this.user?.uid.startsWith("test_")) {
       await this.request("/dev/sign-out", { method: "POST", body: "{}" });
@@ -108,7 +113,7 @@ class Backend {
   }
   async request(path: string, options: RequestInit = {}): Promise<any> {
     const generation = this.generation;
-    const response = await fetch(apiPath(path), {
+    const response = await authenticatedFetch(apiPath(path), {
       ...options, credentials: "same-origin", cache: "no-store",
       headers: { "Content-Type": "application/json", ...options.headers },
     });

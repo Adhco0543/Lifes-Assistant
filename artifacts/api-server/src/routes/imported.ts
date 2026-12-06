@@ -17,6 +17,7 @@ import * as githubCallback from "../imported/app/api/integrations/github/callbac
 import * as githubRepos from "../imported/app/api/integrations/github/repos/route";
 import * as githubRevoke from "../imported/app/api/integrations/github/revoke/route";
 import * as githubTest from "../imported/app/api/integrations/github/test/route";
+import { reserveUsage, UsageError, withUsageContext } from "../lib/usage";
 
 type Handler = (request: Request) => Promise<Response>;
 type Endpoint = Partial<Record<"GET" | "POST" | "PATCH" | "DELETE" | "PUT", Handler>>;
@@ -65,7 +66,12 @@ router.use(async (req, res, next): Promise<void> => {
   });
   bindRequestSession(request, getExpressUser(req));
   try {
-    const response = await handler(request);
+    const user = getExpressUser(req);
+    const kind = req.path === "/transcribe" ? "transcription" : req.path === "/life-radar" ? "radar" : null;
+    const usageId = kind && user ? await reserveUsage(user, kind, kind === "transcription" ? 1 : 0) : null;
+    const response = usageId && kind && user
+      ? await withUsageContext({ userId: user.uid, requestId: usageId, kind }, () => handler(request))
+      : await handler(request);
     res.status(response.status);
     response.headers.forEach((value, name) => {
       if (name !== "set-cookie") res.setHeader(name, value);
@@ -76,11 +82,20 @@ router.use(async (req, res, next): Promise<void> => {
       /^life_(?:google|github)_oauth_nonce=/.test(cookie)
     );
     if (cookies.length) res.setHeader("Set-Cookie", cookies);
-    if (response.body) Readable.fromWeb(response.body as any).pipe(res);
+    if (response.body) {
+      if (response.headers.get("content-type")?.includes("text/event-stream")) res.flushHeaders();
+      const readable = Readable.fromWeb(response.body as any);
+      res.on("close", () => readable.destroy());
+      readable.on("error", () => { if (!res.writableEnded) res.end(); });
+      readable.pipe(res);
+    }
     else res.end();
   } catch (error) {
-    req.log.error({ err: error }, "Imported API request failed");
-    res.status(500).json({ error: "Request could not be completed." });
+    if (error instanceof UsageError) {
+      res.set("Retry-After", String(error.retryAfter)).status(429).json({ error: error.message }); return;
+    }
+    req.log.error("Imported API request temporarily unavailable");
+    res.status(503).json({ error: "The assistant is temporarily unavailable. Your message was kept for retry." });
   }
 });
 export default router;

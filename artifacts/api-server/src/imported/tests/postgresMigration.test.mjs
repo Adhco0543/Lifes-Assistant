@@ -43,7 +43,11 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
   if (pool) {
     assert.ok(owners.every(uid => /^test_db_[a-f0-9]+$/.test(uid)));
-    if (owners.length) await pool.query("DELETE FROM user_documents WHERE user_id = ANY($1::text[])", [owners]);
+    if (owners.length) {
+      await pool.query("DELETE FROM user_documents WHERE user_id = ANY($1::text[])", [owners]);
+      await pool.query("DELETE FROM assistant_usage WHERE user_id = ANY($1::text[])", [owners]);
+      await pool.query("DELETE FROM assistant_allowances WHERE user_id = ANY($1::text[])", [owners]);
+    }
     await pool.end();
   }
   for (const [key, value] of Object.entries(originalEnv)) {
@@ -201,17 +205,17 @@ run("chat claims reject concurrent duplicates and replay completed tool replies 
   let entered, release;
   const enteredPromise = new Promise(resolve => { entered = resolve; });
   const gate = new Promise(resolve => { release = resolve; });
-  openai.responses.create = () => ({ asResponse: async () => {
+  openai.responses.create = async () => {
     calls++;
     if (calls === 1) {
       entered(); await gate;
-      return Response.json({ output: [{
+      return { output: [{
         type: "function_call", call_id: "chat-contract-tool", name: "create_task",
         arguments: JSON.stringify({ title: "Fictional chat retry task", dueDate: null, priority: "normal", projectName: null, notes: null }),
-      }] });
+      }] };
     }
-    return Response.json({ output_text: "The fictional task was created." });
-  } });
+    return { output_text: "The fictional task was created." };
+  };
   try {
     const body = { message: "Create one fictional task for this contract test.", enableTools: true,
       conversationId: "fictional", requestId: `chat-${Date.now()}-${randomUUID()}`, memoryEnabled: false };
@@ -235,17 +239,19 @@ run("a retryable chat provider failure can be reclaimed once and then cached", a
   const { openai } = await import("../../lib/ai.ts");
   const original = openai.responses.create;
   let calls = 0;
-  openai.responses.create = () => ({ asResponse: async () => {
+  let offline = true;
+  openai.responses.create = async () => {
     calls++;
-    return calls === 1 ? Response.json({ error: "Fictional offline provider." }, { status: 503 })
-      : Response.json({ output_text: "Fictional recovered response." });
-  } });
+    if (offline) throw new Error("Fictional offline provider.");
+    return { output_text: "Fictional recovered response." };
+  };
   try {
     const body = { message: "Fictional retry contract message.", memoryEnabled: false, requestId: `chat-${Date.now()}-${randomUUID()}` };
-    assert.equal((await request("/chat", "POST", body, cookie)).status, 502);
+    assert.equal((await request("/chat", "POST", body, cookie)).status, 503);
+    offline = false;
     assert.equal((await request("/chat", "POST", body, cookie)).status, 200);
     assert.equal((await request("/chat", "POST", body, cookie)).status, 200);
-    assert.equal(calls, 2);
+    assert.equal(calls, 5);
   } finally { openai.responses.create = original; }
 });
 test("document value limits, document cap and unsafe keys are enforced", () => {

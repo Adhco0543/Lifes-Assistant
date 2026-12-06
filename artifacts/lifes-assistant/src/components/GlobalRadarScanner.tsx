@@ -1,7 +1,6 @@
 
 import { useEffect } from 'react';
 import { firebaseBackend } from '../lib/backend';
-import { syncWorkspaceRadar, type WorkspaceRadarStore } from '../lib/workspaceRadar';
 
 interface GlobalRadarScannerProps {
   userId: string;
@@ -21,13 +20,6 @@ export default function GlobalRadarScanner({
       }
       return operation();
     };
-    const ownedStore: WorkspaceRadarStore = {
-      getRecentBusinessRecords: count => owned(() => firebaseBackend.getRecentBusinessRecords(count)),
-      getLatestDraft: kind => owned(() => firebaseBackend.getLatestDraft(kind)),
-      createOpenLoop: loop => owned(() => firebaseBackend.createOpenLoop(loop)),
-      updateOpenLoop: (id, patch) => owned(() => firebaseBackend.updateOpenLoop(id, patch)),
-      resolveOpenLoop: id => owned(() => firebaseBackend.resolveOpenLoop(id)),
-    };
 
     const scan = async () => {
       if (cancelled) return;
@@ -39,9 +31,9 @@ export default function GlobalRadarScanner({
 
       try {
         await firebaseBackend.initialize();
-        const current = await firebaseBackend.getOpenLoops(50);
         if (cancelled || firebaseBackend.getCurrentUser()?.uid !== userId) return;
-        const changes = await syncWorkspaceRadar(current, ownedStore);
+        const result = await owned(() => firebaseBackend.request("/workspace/radar-refresh", { method: "POST", body: "{}" }));
+        const changes = Number(result.changes || 0);
 
         if (!cancelled) {
           window.dispatchEvent(

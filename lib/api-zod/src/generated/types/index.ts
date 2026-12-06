@@ -6,6 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './assistantAllowance';
+export * from './assistantCancellation';
+export * from './assistantMessageInput';
+export * from './assistantPreferences';
 export * from './deleteWorkspaceDocumentParams';
 export * from './documentId';
 export * from './documentWrite';
@@ -13,6 +17,7 @@ export * from './getWorkspaceDocumentsParams';
 export * from './healthStatus';
 export * from './jsonData';
 export * from './openWorkspaceRequest';
+export * from './operationAcknowledgement';
 export * from './requestErrorResponse';
 export * from './taskFromLoopRequest';
 export * from './writeSuccessResponse';

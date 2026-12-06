@@ -49,11 +49,11 @@ export function validateCollectionPath(path: string): void {
 }
 /** Retain the old value limits, reject pathological nesting and bound total size. */
 export function normalizeDocument(data: Record<string, unknown>): Record<string, DocumentValue> {
-  function normalize(value: unknown, depth: number): DocumentValue {
+  function normalize(value: unknown, depth: number, field = ""): DocumentValue {
     if (depth > 20) throw new DocumentStoreError("Document nesting limit exceeded.", 400);
     if (value == null) return null;
     if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
-    if (typeof value === "string") return value.slice(0, 20_000);
+    if (typeof value === "string") return value.slice(0, ["content", "message", "output_text", "arguments"].includes(field) ? 100_000 : 20_000);
     if (typeof value === "boolean") return value;
     if (typeof value === "number") return Number.isFinite(value) ? value : null;
     if (Array.isArray(value)) return value.slice(0, 200).map(item => normalize(item, depth + 1));
@@ -62,7 +62,7 @@ export function normalizeDocument(data: Record<string, unknown>): Record<string,
       for (const [key, item] of Object.entries(value)) {
         if (["__proto__", "prototype", "constructor"].includes(key)) throw new DocumentStoreError("Invalid document key.", 400);
         if (key.length > 256) throw new DocumentStoreError("Document key is too long.", 400);
-        if (item !== undefined) result[key] = normalize(item, depth + 1);
+        if (item !== undefined) result[key] = normalize(item, depth + 1, key);
       }
       return result;
     }
@@ -211,6 +211,20 @@ export class DocumentStore {
     const collectionId = parts.pop()!;
     const parentPath = `users/${this.userId}${parts.length ? "/" + parts.join("/") : ""}`;
     return this.query({ parentPath, collectionId, limit, offset });
+  }
+
+  /** Server-only keyset pagination: no 200-row or offset ceiling for sweeps. */
+  async *allDocuments(collectionPath: string): AsyncGenerator<StoredDocument> {
+    const collection = this.relative(collectionPath, true);
+    let cursor = "";
+    for (;;) {
+      const result = await this.queryDb(
+        "SELECT * FROM user_documents WHERE user_id=$1 AND collection_path=$2 AND doc_id>$3 ORDER BY doc_id LIMIT 200",
+        [this.userId, collection, cursor]);
+      if (!result.rows.length) return;
+      for (const row of result.rows) yield this.document(row);
+      cursor = result.rows[result.rows.length - 1].doc_id;
+    }
   }
 
   /** All operations inside the callback use one connection and one transaction. */

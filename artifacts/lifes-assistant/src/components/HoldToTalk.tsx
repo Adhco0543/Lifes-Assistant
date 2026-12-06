@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from '../lib/authenticatedFetch';
 
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';

@@ -4,6 +4,7 @@ import { publishableKeyFromHost } from "@clerk/react/internal";
 import { dark } from "@clerk/themes";
 import { useLocation } from "wouter";
 import { backend } from "../lib/backend";
+import { setSessionRefresher } from "../lib/authenticatedFetch";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const clerkPubKey = publishableKeyFromHost(
@@ -17,7 +18,11 @@ function stripBase(path: string): string {
 }
 function SessionBridge({ children }: { children: ReactNode }) {
   const { user, isLoaded } = useUser();
-  const { signOut } = useClerk();
+  const { signOut, session } = useClerk();
+  useEffect(() => {
+    setSessionRefresher(session ? async () => { await session.reload(); } : undefined, session?.user.id ?? null);
+    return () => setSessionRefresher(undefined);
+  }, [session]);
   const previous = useRef<string | null | undefined>(undefined);
   const [readyFor, setReadyFor] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState("");

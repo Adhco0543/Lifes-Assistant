@@ -25,6 +25,10 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AssistantAllowance,
+  AssistantCancellation,
+  AssistantMessageInput,
+  AssistantPreferences,
   DeleteWorkspaceDocumentParams,
   DocumentId,
   DocumentWrite,
@@ -32,6 +36,7 @@ import type {
   HealthStatus,
   JsonData,
   OpenWorkspaceRequest,
+  OperationAcknowledgement,
   RequestErrorResponse,
   TaskFromLoopRequest,
   WriteSuccessResponse
@@ -63,6 +68,515 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getSendAssistantMessageUrl = () => {
+
+
+
+
+  return `/api/chat`
+}
+
+/**
+ * @summary Reply with JSON or SSE delta/status/done/error events; durable request IDs protect retries
+ */
+export const sendAssistantMessage = async (assistantMessageInput: AssistantMessageInput, options?: Parameters<typeof customFetch>[1]): Promise<JsonData | string> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<JsonData | string>(getSendAssistantMessageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assistantMessageInput)
+  }
+);}
+
+
+
+
+
+export const getSendAssistantMessageMutationKey = () => ['sendAssistantMessage'] as const;
+
+export const getSendAssistantMessageMutationOptions = <TError = ErrorType<RequestErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAssistantMessage>>, TError,SendAssistantMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendAssistantMessage>>, TError,SendAssistantMessageMutationVariables, TContext> => {
+
+const mutationKey = getSendAssistantMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendAssistantMessage>>, SendAssistantMessageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendAssistantMessage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendAssistantMessageMutationResult = NonNullable<Awaited<ReturnType<typeof sendAssistantMessage>>>
+    export type SendAssistantMessageMutationBody = BodyType<AssistantMessageInput>
+    export type SendAssistantMessageMutationError = ErrorType<RequestErrorResponse>
+    export type SendAssistantMessageMutationVariables = {data: BodyType<AssistantMessageInput>}
+
+    /**
+ * @summary Reply with JSON or SSE delta/status/done/error events; durable request IDs protect retries
+ */
+export const useSendAssistantMessage = <TError = ErrorType<RequestErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAssistantMessage>>, TError,SendAssistantMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendAssistantMessage>>,
+        TError,
+        SendAssistantMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendAssistantMessageMutationOptions(options), queryClient);
+    }
+
+export const getCancelAssistantReplyUrl = () => {
+
+
+
+
+  return `/api/chat/cancel`
+}
+
+export const cancelAssistantReply = async (assistantCancellation: AssistantCancellation, options?: Parameters<typeof customFetch>[1]): Promise<JsonData> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<JsonData>(getCancelAssistantReplyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assistantCancellation)
+  }
+);}
+
+
+
+
+
+export const getCancelAssistantReplyMutationKey = () => ['cancelAssistantReply'] as const;
+
+export const getCancelAssistantReplyMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAssistantReply>>, TError,CancelAssistantReplyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelAssistantReply>>, TError,CancelAssistantReplyMutationVariables, TContext> => {
+
+const mutationKey = getCancelAssistantReplyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelAssistantReply>>, CancelAssistantReplyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  cancelAssistantReply(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelAssistantReplyMutationResult = NonNullable<Awaited<ReturnType<typeof cancelAssistantReply>>>
+    export type CancelAssistantReplyMutationBody = BodyType<AssistantCancellation>
+    export type CancelAssistantReplyMutationError = ErrorType<unknown>
+    export type CancelAssistantReplyMutationVariables = {data: BodyType<AssistantCancellation>}
+
+    export const useCancelAssistantReply = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAssistantReply>>, TError,CancelAssistantReplyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelAssistantReply>>,
+        TError,
+        CancelAssistantReplyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelAssistantReplyMutationOptions(options), queryClient);
+    }
+
+export const getGetAssistantSettingsUrl = () => {
+
+
+
+
+  return `/api/assistant/settings`
+}
+
+export const getAssistantSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<JsonData> => {
+
+  return customFetch<JsonData>(getGetAssistantSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAssistantSettingsQueryKey = () => {
+    return [
+    `/api/assistant/settings`
+    ] as const;
+    }
+
+
+export const getGetAssistantSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAssistantSettings>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssistantSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAssistantSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssistantSettings>>> = ({ signal }) => getAssistantSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAssistantSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAssistantSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAssistantSettings>>>
+export type GetAssistantSettingsQueryError = ErrorType<unknown>
+
+
+export function useGetAssistantSettings<TData = Awaited<ReturnType<typeof getAssistantSettings>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssistantSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAssistantSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAssistantSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAssistantSettings<TData = Awaited<ReturnType<typeof getAssistantSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssistantSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAssistantSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAssistantSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAssistantSettings<TData = Awaited<ReturnType<typeof getAssistantSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssistantSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAssistantSettings<TData = Awaited<ReturnType<typeof getAssistantSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssistantSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAssistantSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAssistantSettingsUrl = () => {
+
+
+
+
+  return `/api/assistant/settings`
+}
+
+export const updateAssistantSettings = async (assistantPreferences: AssistantPreferences, options?: Parameters<typeof customFetch>[1]): Promise<OperationAcknowledgement> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OperationAcknowledgement>(getUpdateAssistantSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assistantPreferences)
+  }
+);}
+
+
+
+
+
+export const getUpdateAssistantSettingsMutationKey = () => ['updateAssistantSettings'] as const;
+
+export const getUpdateAssistantSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssistantSettings>>, TError,UpdateAssistantSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssistantSettings>>, TError,UpdateAssistantSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAssistantSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssistantSettings>>, UpdateAssistantSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAssistantSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAssistantSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAssistantSettings>>>
+    export type UpdateAssistantSettingsMutationBody = BodyType<AssistantPreferences>
+    export type UpdateAssistantSettingsMutationError = ErrorType<unknown>
+    export type UpdateAssistantSettingsMutationVariables = {data: BodyType<AssistantPreferences>}
+
+    export const useUpdateAssistantSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssistantSettings>>, TError,UpdateAssistantSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAssistantSettings>>,
+        TError,
+        UpdateAssistantSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAssistantSettingsMutationOptions(options), queryClient);
+    }
+
+export const getUpdateAssistantAllowanceUrl = () => {
+
+
+
+
+  return `/api/assistant/allowances`
+}
+
+/**
+ * @summary Verified owner only; update one existing user's server-owned daily allowance
+ */
+export const updateAssistantAllowance = async (assistantAllowance: AssistantAllowance, options?: Parameters<typeof customFetch>[1]): Promise<OperationAcknowledgement> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OperationAcknowledgement>(getUpdateAssistantAllowanceUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assistantAllowance)
+  }
+);}
+
+
+
+
+
+export const getUpdateAssistantAllowanceMutationKey = () => ['updateAssistantAllowance'] as const;
+
+export const getUpdateAssistantAllowanceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssistantAllowance>>, TError,UpdateAssistantAllowanceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssistantAllowance>>, TError,UpdateAssistantAllowanceMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAssistantAllowanceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssistantAllowance>>, UpdateAssistantAllowanceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAssistantAllowance(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAssistantAllowanceMutationResult = NonNullable<Awaited<ReturnType<typeof updateAssistantAllowance>>>
+    export type UpdateAssistantAllowanceMutationBody = BodyType<AssistantAllowance>
+    export type UpdateAssistantAllowanceMutationError = ErrorType<unknown>
+    export type UpdateAssistantAllowanceMutationVariables = {data: BodyType<AssistantAllowance>}
+
+    /**
+ * @summary Verified owner only; update one existing user's server-owned daily allowance
+ */
+export const useUpdateAssistantAllowance = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssistantAllowance>>, TError,UpdateAssistantAllowanceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAssistantAllowance>>,
+        TError,
+        UpdateAssistantAllowanceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAssistantAllowanceMutationOptions(options), queryClient);
+    }
+
+export const getRefreshWorkspaceRadarUrl = () => {
+
+
+
+
+  return `/api/workspace/radar-refresh`
+}
+
+/**
+ * @summary Reconcile all this user's records with version-checked Radar writes
+ */
+export const refreshWorkspaceRadar = async ( options?: Parameters<typeof customFetch>[1]): Promise<JsonData> => {
+
+  return customFetch<JsonData>(getRefreshWorkspaceRadarUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRefreshWorkspaceRadarMutationKey = () => ['refreshWorkspaceRadar'] as const;
+
+export const getRefreshWorkspaceRadarMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshWorkspaceRadar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof refreshWorkspaceRadar>>, TError,void, TContext> => {
+
+const mutationKey = getRefreshWorkspaceRadarMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof refreshWorkspaceRadar>>, void> = () => {
+
+
+          return  refreshWorkspaceRadar(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RefreshWorkspaceRadarMutationResult = NonNullable<Awaited<ReturnType<typeof refreshWorkspaceRadar>>>
+
+    export type RefreshWorkspaceRadarMutationError = ErrorType<unknown>
+
+
+    /**
+ * @summary Reconcile all this user's records with version-checked Radar writes
+ */
+export const useRefreshWorkspaceRadar = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshWorkspaceRadar>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof refreshWorkspaceRadar>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRefreshWorkspaceRadarMutationOptions(options), queryClient);
+    }
 
 export const getHealthCheckUrl = () => {
 

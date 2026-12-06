@@ -125,7 +125,7 @@ export function validateChatRequest(value: unknown):
       encodedChars += part.dataUrl.length;
     }
     if (declaredBytes > 2_400_000 || encodedChars > 3_500_000) {
-      return { valid: false, error: 'Attachments are too large.' };
+      return { valid: false, error: 'Attachments are too large. Keep combined files under 2.4 MB.' };
     }
   }
   if (Array.isArray(body.history) && body.history.length > 2000) {

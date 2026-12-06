@@ -1,8 +1,12 @@
 import type { RequestHandler, Request as ExpressRequest } from "express";
 import { getAuth } from "@clerk/express";
 import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
+import { verifiedProfile } from "./verified-profile";
 
-export type SessionUser = { uid: string; email?: string; displayName?: string };
+export type SessionUser = {
+  uid: string; email?: string; displayName?: string; emailVerified?: boolean;
+  registeredAt?: number; identitySource?: "clerk" | "development"; owner?: boolean;
+};
 const sessions = new WeakMap<Request, SessionUser>();
 const expressSessions = new WeakMap<ExpressRequest, SessionUser>();
 const devSigningKey = randomBytes(32);
@@ -32,7 +36,7 @@ function readDevSession(request: ExpressRequest): SessionUser | null {
   try {
     const user = JSON.parse(Buffer.from(payload, "base64url").toString());
     if (!/^test_[a-zA-Z0-9_-]{1,80}$/.test(user.uid) || user.expires < Date.now()) return null;
-    return { uid: user.uid, email: `${user.uid}@example.invalid`, displayName: "Test User" };
+    return { uid: user.uid, email: `${user.uid}@example.invalid`, displayName: "Test User", identitySource: "development", emailVerified: false, owner: false };
   } catch { return null; }
 }
 export function getExpressUser(request: ExpressRequest): SessionUser | null {
@@ -49,7 +53,7 @@ export async function verifyRequest(request: Request): Promise<boolean> {
 }
 
 /** Browser identity comes exclusively from Clerk verification or a guarded test cookie. */
-export const requireSession: RequestHandler = (req, res, next) => {
+export const requireSession: RequestHandler = async (req, res, next) => {
   const path = req.path.replace(/\/$/, "");
   // Scheduled Radar is a service operation, never a client-supplied user identity.
   if (path === "/cron/life-radar") {
@@ -80,8 +84,12 @@ export const requireSession: RequestHandler = (req, res, next) => {
   }
   let user = readDevSession(req);
   if (!user) {
-    const auth = getAuth(req);
-    if (auth.userId && auth.sessionId) user = { uid: auth.userId };
+    try {
+      const auth = getAuth(req);
+      if (auth.userId && auth.sessionId) user = await verifiedProfile(auth.userId);
+    } catch {
+      res.status(503).json({ error: "Your sign-in service is temporarily unavailable. Please retry." }); return;
+    }
   }
   if (!user) { res.status(401).json({ error: "Authentication required." }); return; }
   expressSessions.set(req, user);

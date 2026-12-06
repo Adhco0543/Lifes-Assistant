@@ -97,8 +97,7 @@ export async function POST(req: Request) {
       openLoops: sanitizeLoops(parsed?.openLoops),
       resolveLoopIds: sanitizeResolveIds(parsed?.resolveLoopIds, activeLoops),
     });
-  } catch (error) {
-    console.error("Life Radar route error:", error);
+  } catch {
     return NextResponse.json({ error: AI_UNAVAILABLE }, { status: 503 });
   }
 }

@@ -19,6 +19,7 @@ export const userDocuments = pgTable("user_documents", {
   index("documents_data_created").on(table.userId, table.collectionPath, sql`(${table.data}->'createdAt')`, table.docId),
   index("documents_data_timestamp").on(table.userId, table.collectionPath, sql`(${table.data}->'timestamp')`, table.docId),
   index("documents_kind").on(table.userId, table.collectionPath, sql`(${table.data}->'kind')`),
+  index("documents_full_text").using("gin", sql`jsonb_to_tsvector('english'::regconfig, ${table.data}, '["string"]'::jsonb)`),
   check("document_size_limit", sql`octet_length(${table.data}::text) <= 524288`),
   check("document_version_positive", sql`${table.version} > 0`),
 ]);

@@ -1,4 +1,4 @@
-# Life's Assistant — Replit migration review candidate
+# Life's Assistant — Replit migration and stage 2a review candidate
 
 Verified in the development workspace on **2026-12-06**. No publishing, old Firebase access, live customer-data changes or external email sends were performed.
 
@@ -12,6 +12,23 @@ Verified in the development workspace on **2026-12-06**. No publishing, old Fire
 **Data boundary:** this is an approved provider migration, not a copy of the old cloud database. Existing Firebase accounts, history and documents were not read or imported. The old project remains untouched; new Clerk identities have new PostgreSQL workspaces.
 
 ## What changed
+
+### Stage 2a: assistant, recall and reliability
+
+- Added fetch/SSE replies with live text, actual tool/search status, tappable provider sources, Stop and Continue. Unsupported streaming transparently uses the buffered path.
+- Browser disconnects do **not** cancel server work. Durable checkpoints retain exact tool-call IDs before execution; request-lease fencing and transactional receipts prevent repeat writes on retry. Finished requests replay the stored result. Explicit Stop caches the partial response and receipts, including when cancellation arrives before generation starts.
+- Final assistant messages and the completed request cache are saved atomically. Cancellation and completion share the owner transaction lock. Cross-process cancellation is checked every two seconds and inside tool transactions; Stop does not undo a committed action.
+- Verified built-in web search with `gpt-6.2-astra`; only actual provider citation annotations become source links. Memory's assistant preferences include a saved per-user off switch. Search results are untrusted context, never action authorization; compatibility fallback cannot pretend to browse.
+- Removed browser downloading of up to 40 conversations for recall. PostgreSQL FTS searches only the verified owner's messages/records, joins that owner's conversation titles, and supplies dates with an explicit partial-coverage warning. Retrieval is bounded to 18 excerpts/18,000 characters.
+- Memory retrieval considers 100 relevant saved items of up to 500 characters and selects 24 per request. Pause is enforced server-side, not by browser-supplied context. Explicit save/forget controls now also support editing. No automatic long-term saving was introduced.
+- The migrated port already allowed 8,192 output tokens. Ordinary replies retain that; document/repository reviews allow 16,384. Limit/stopped responses expose Continue without repeating tool actions. Persisted message/checkpoint text can hold 100,000 characters within the existing 512 KiB document cap.
+- AI/database outages return plain 503, never provider-auth 401 or raw provider errors. Missing/expired app sessions return 401 and trigger one silent browser refresh. Changed accounts prevent replaying an old mutation. After SSE headers are sent, an outage is a typed error event with status 503 rather than an impossible HTTP status change.
+- Attachment validation returns 413 with the actual limit: 2.4 MB combined encoded chat-attachment payload; transcription files remain limited to 25 MiB.
+- Added PostgreSQL-backed endpoint burst/minute limits, atomic daily request/attachment allowances, owner controls and count-only token usage records. Unknown provider usage stays null/unknown, including aborted requests; this accounting never logs message content.
+- Defaults: 200 AI route attempts and 20 attachments per UTC day; chat 8/10 seconds and 40/minute, transcription 3/10 seconds and 10/minute, Radar 5/10 seconds and 20/minute. Helpers share the daily pool. Failed attempts count; completed cached replays do not. Verified owners are exempt.
+- Canonical primary verified email/name come from the server-side Clerk SDK and refresh after a 60-second metadata cache. `OWNER_EMAIL` uses that verified email only; otherwise the first registered Clerk identity is exempt, never a synthetic dev account or browser profile. Earliest-user lookup is cached five minutes.
+- Radar keyset-pages through all records/open loops, not just 200. Stable source IDs prevent new duplicate source follow-ups; legacy state is retained. Version checks and conflict re-reads preserve concurrent snooze/resolution.
+- Preserved the original theme, features, development-auth restrictions, approval-first external actions and Action Ledger receipts. No model change, publishing or old Firebase access occurred.
 
 ### Sign-in and session handling
 
@@ -52,19 +69,29 @@ Verified in the development workspace on **2026-12-06**. No publishing, old Fire
 | OpenAPI client/Zod generation | Passed, including generated-library typecheck |
 | `pnpm run typecheck` | Passed across all packages |
 | `pnpm lint` | Passed error gate; separate report: **0 errors, 47 warnings** |
-| `pnpm test` | **83 backend/contract + 15 frontend = 98 passed**, 0 failed, 0 skipped |
+| `pnpm test` | **110 backend/contract + 25 frontend = 135 passed**, 0 failed, 0 skipped |
 | Frontend production build | Passed: `PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build` |
 | API production build | Passed: `NODE_ENV=production pnpm --filter @workspace/api-server run build` |
-| `pnpm test:app` | Passed complete workspace browser smoke with real AI and fictional identities |
+| `pnpm test:app` | Passed expanded stage 2a smoke: real streamed AI, task tool, cited web search, Stop/Continue, memory CRUD/preferences, reload and two-tab sign-out |
 | Production frontend test entry | Confirmed absent from built assets |
 | Managed sign-in/signup UI | Rendered without submitting an account; email/Google and signup password field observed |
-| Desktop/mobile inspection | Demo, managed auth and signed-in Tasks; signed-in Ledger also inspected |
+| Desktop/mobile inspection | Demo, auth, signed-in chat/sources/partial replies, Tasks, Ledger and memory/preferences; post-smoke 390px composer bounds/focus check passed |
 
 New database/HTTP tests prove unsigned rejection, forged-owner rejection, A/B document isolation, a single optimistic-concurrency winner, message deduplication and rollback, atomic Radar task/receipt/resolution and rollback, idempotent tool receipts, in-flight chat exclusion, cached chat replay/reclaim, cross-origin rejection, server-owned chat claims, document-size enforcement and production-disabled test auth.
+
+Stage 2a adds 27 backend contracts and 10 frontend cases: streaming and buffered fallback, explicit cancellation/partial persistence, dropped-stream replay, checkpoint recovery after a committed tool and provider outage, dated owner-only FTS, pause/forget and larger memories, web-off enforcement, burst/minute/daily limits and concurrent reservations, verified Clerk profile refresh/owner rules, forged profile rejection, >200-record Radar scans and deterministic source IDs, concurrent snooze/resolve/CAS conflicts, 401-vs-503 and 413 handling, citation URL safety, incremental UTF-8, session refresh/account-switch fencing, memory editing and preference rollback.
+
+The first expanded smoke attempt exposed Chromium's inability to retrieve EventStream bodies through its debugging protocol; the test now observes a cloned browser Response without substituting results. The next run found a delayed checkbox state change; that UI race was fixed with a pending state and rollback test. The final full smoke passed. A subsequent visual-only composer fix was checked separately without contacting AI: one automatic brief attempt was intercepted/blocked; Send's right edge was **366.61px inside a 390px viewport**, and no horizontal document overflow occurred.
 
 The existing frontend tests retain loading/error/all-clear and stale-response races, Radar retry, evidence-backed local Focus Brief, snoozed/resolved exclusion, memory errors/pause, explicit transcript editing, owner-scoped handoffs, all three modes and blocked-storage capture.
 
 ### Real AI checks — not mocked
+
+Stage 2a's standalone primary-model probe completed a real `web_search`, returned one provider citation, and streamed six text deltas (first delta **3,887 ms**). Reported usage: **5,674 input / 90 output tokens**. The explicit, billed development-only reproduction script is `node tests/stage2-ai-probe.mjs`; it is not part of unit tests.
+
+The final expanded browser smoke observed real streamed replies, a completed task function call, one real web citation rendered as a source link, explicit Stop preserving partial text, and Continue. It also passed PostgreSQL-backed memory add/edit/forget, the saved search off/on setting, conversation reload, Tasks/Ledger visibility and two-tab sign-out. No uncaught page errors occurred.
+
+The original migration's real-call checks below are retained as historical verification; image/audio probes were not repeated for stage 2a:
 
 1. Responses API, `gpt-6.2-astra`: forced `record_probe` function call returned valid `ok: true` arguments.
 2. Responses image input, `gpt-6.2-astra`: correctly identified a generated red image.
@@ -77,16 +104,18 @@ The browser smoke asserts no uncaught page errors. Expected unsigned-session 401
 
 **Core workspace services are provisioned.** No additional owner-supplied secret is needed for the tested fictional session + PostgreSQL + real AI flow.
 
-- **Real Clerk accounts:** no actual signup, verification email, password reset, Google authorization or Apple authorization was submitted. Email/password form rendering was checked; real delivery/session lifecycle still needs account-based QA. Apple currently needs enabling/configuration in Replit's Auth pane. Development and Production Clerk user stores are separate.
+Stage 2a adds no required secret. Optional non-secret configuration names are `OWNER_EMAIL`, `AI_DAILY_MESSAGES`, `AI_DAILY_ATTACHMENTS`, `AI_CHAT_BURST`, `AI_CHAT_PER_MINUTE`, `AI_TRANSCRIPTION_BURST`, `AI_TRANSCRIPTION_PER_MINUTE`, `AI_RADAR_BURST`, `AI_RADAR_PER_MINUTE`; defaults and owner exemptions are documented in `replit.md` and the API `.env.example`.
+
+- **Real Clerk accounts:** no actual signup, verification email, password reset, Google authorization or Apple authorization was submitted. Email/password form rendering was checked; real delivery/session lifecycle still needs account-based QA. Server profile persistence/refresh and verified-email owner rules passed against a mocked Clerk SDK and development PostgreSQL, not a real person's Clerk account. Apple currently needs enabling/configuration in Replit's Auth pane. Development and Production Clerk user stores are separate.
 - **Old Firebase history:** intentionally not imported. Bringing it into the new workspace would require separate explicit approval and a controlled export/import plan.
 - **Optional Google/GitHub:** configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `INTEGRATION_STATE_SECRET`, `INTEGRATION_TOKEN_SECRET` as applicable. Authorization, refresh, revoke, scopes and real account reads remain unverified. Register the actual callback origin; `NEXT_PUBLIC_APP_URL` is optional.
 - **Email:** optional `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `RESEND_DOMAIN_ID` and a verified domain are needed. No email was sent; real delivery and provider-side deduplication remain unverified.
 - **Scheduling:** optional `CRON_SECRET` is needed for unattended cron authorization. App-open sweeps were exercised by the smoke; no production scheduler or autoscale timer reliability was tested.
 - **Voice/images:** real SDK image/transcription calls passed. Physical microphone permissions, mobile recording and the complete recorded-WebM upload/conversion flow were not exercised.
-- **Fallbacks:** the smaller model and Chat Completions compatibility path were not forced through a live provider failure.
+- **Fallbacks/outages:** buffered streaming fallback, upstream failures, rate races, token-limit Continue and dropped-connection recovery were contract-tested with mocked providers. The smaller model, a real provider outage, cross-process host death/recovery and the Chat Completions compatibility path were not forced live.
 - **Retained tools:** their contracts/tests and backend method coverage pass; every quote/project/note/person/search/email editing path was not separately exercised in a real browser.
 - **Production:** no published app, production database, production schema migration, live auth tenant or production domain was touched or verified.
-- **Performance:** current main frontend chunk is about **805.86 kB / 207.76 kB gzip**, excluding separately loaded managed-auth resources. Chunk-size warnings remain; slow-mobile-network performance was not measured.
+- **Performance:** current main frontend chunk is about **802.44 kB / 206.04 kB gzip**, excluding separately loaded managed-auth resources. Chunk-size/ineffective-dynamic-import warnings remain; slow-mobile-network performance was not measured. The standalone 3,887ms first-delta observation is one real probe, not a latency benchmark.
 - **Lint/toolchain:** 47 warning-level findings remain, mainly inherited unused variables and hook dependencies. Vite's sandbox config warning and expected development-auth/browser notices do not fail the checked app.
 
 ## Security review boundary and historical findings

@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
+import AssistantPreferences from './AssistantPreferences';
 
 type MemoryItem = {
   id: string;
@@ -10,6 +11,14 @@ type MemoryItem = {
 };
 
 const CATEGORIES = ['General', 'People', 'Preferences', 'Work', 'Routine'];
+async function fetchMemoryPage(offset = 0): Promise<Array<Record<string, unknown>>> {
+  const result = await firebaseBackend.request('/documents/query', { method: 'POST', body: JSON.stringify({
+    collectionPath: 'records', filters: [{ field: 'kind', op: 'EQUAL', value: 'memory' }],
+    limit: 100, offset, orderBy: { field: 'updatedAt', direction: 'DESCENDING' },
+  }) });
+  if (!Array.isArray(result.documents)) throw new Error('Invalid memory response.');
+  return result.documents.map((record: { id: string; data: Record<string, unknown> }) => ({ ...record.data, id: record.id }));
+}
 
 export default function MemoryCenter() {
   const [items, setItems] = useState<MemoryItem[]>([]);
@@ -21,13 +30,14 @@ export default function MemoryCenter() {
   const [busy, setBusy] = useState(false);
   const [confirmForget, setConfirmForget] = useState<string | null>(null);
   const [memoryEnabled, setMemoryEnabled] = useState<boolean | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
     setLoadError(false);
     try {
       const [records, settings] = await Promise.all([
-        firebaseBackend.getRecentBusinessRecords(100),
+        fetchMemoryPage(),
         firebaseBackend.getLatestDraft('assistant-preferences'),
       ]);
       setMemoryEnabled(settings?.memoryEnabled !== false);
@@ -67,10 +77,8 @@ export default function MemoryCenter() {
 
     setBusy(true);
     try {
-      const id = await firebaseBackend.saveBusinessRecord('memory', {
-        text: value,
-        category,
-      });
+      const id = editingId || await firebaseBackend.saveBusinessRecord('memory', { text: value, category });
+      if (editingId) await firebaseBackend.updateBusinessRecord(editingId, { text: value, category });
 
       await firebaseBackend.trackEvent('memory.saved', {
         category,
@@ -79,10 +87,11 @@ export default function MemoryCenter() {
       }).catch(() => {});
 
       setItems((current) => [
-        { id, text: value, category, createdAt: Date.now() },
-        ...current,
+        { id, text: value, category, createdAt: editingId ? current.find(item => item.id === id)?.createdAt || Date.now() : Date.now() },
+        ...current.filter(item => item.id !== id),
       ]);
       setText('');
+      setEditingId(null);
       setStatus('Saved. New chats can use this memory.');
     } catch {
       setStatus('Memory could not be saved to the cloud workspace.');
@@ -133,6 +142,7 @@ export default function MemoryCenter() {
             Save durable context on purpose. Life&apos;s Assistant can use these memories in future conversations, and you stay in control of the list.
           </p>
         </header>
+        <AssistantPreferences />
 
         <section className="capture" aria-label="Memory controls">
           <label>
@@ -144,7 +154,7 @@ export default function MemoryCenter() {
 
         <section className="capture">
           <div className="capture-copy">
-            <strong>Always remember…</strong>
+            <strong>{editingId ? 'Edit saved memory' : 'Always remember…'}</strong>
             <small>Save a person, preference, work rule, routine, or important fact.</small>
           </div>
           <textarea
@@ -152,13 +162,14 @@ export default function MemoryCenter() {
             value={text}
             onChange={(event) => setText(event.target.value)}
             placeholder="Example: Allen prefers short estimates with labor and materials broken out separately."
-            maxLength={700}
+            maxLength={500}
           />
           <div className="capture-actions">
             <select aria-label="Memory category" value={category} onChange={(event) => setCategory(event.target.value)}>
               {CATEGORIES.map((item) => <option key={item}>{item}</option>)}
             </select>
-            <button onClick={save} disabled={busy || !text.trim()}>{busy ? 'Saving…' : 'Remember this'}</button>
+            <button onClick={save} disabled={busy || !text.trim()}>{busy ? 'Saving…' : editingId ? 'Save memory changes' : 'Remember this'}</button>
+            {editingId && <button disabled={busy} onClick={() => { setEditingId(null); setText(''); }}>Cancel edit</button>}
           </div>
         </section>
 
@@ -195,7 +206,7 @@ export default function MemoryCenter() {
                         <button disabled={busy} onClick={() => void remove(item.id)}>Confirm forget</button>
                         <button disabled={busy} onClick={() => setConfirmForget(null)}>Cancel</button>
                       </span>
-                    ) : <button onClick={() => setConfirmForget(item.id)}>Forget</button>}
+                    ) : <span><button disabled={busy} onClick={() => { setEditingId(item.id); setText(item.text); setCategory(item.category); }}>Edit</button>{' '}<button onClick={() => setConfirmForget(item.id)}>Forget</button></span>}
                   </div>
                 </article>
               ))}

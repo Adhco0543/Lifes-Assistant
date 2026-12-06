@@ -1,19 +1,19 @@
-import { createHash } from "node:crypto";
 import { isAuthorizedCronRequest } from "../../../../lib/cronAuth";
 import { canRunRadarSweep } from "../../../../lib/cronRadarPolicy";
 import { DocumentStore, DocumentStoreError } from "../../../../../lib/document-store";
 import type { OpenLoop } from "../../../../lib/workspaceTypes";
 import { syncWorkspaceRadar, type WorkspaceRadarStore } from "../../../../lib/workspaceRadar";
+import { createSourceLoop } from "../../../../../lib/radar-loop-store";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-function radarStore(store: DocumentStore): WorkspaceRadarStore {
+export function radarStore(store: DocumentStore, versions = new Map<string, string>()): WorkspaceRadarStore {
   const userPath = `users/${store.userId}`;
   return {
-    async getRecentBusinessRecords(limit) {
-      const records = await store.query({ parentPath: userPath, collectionId: "records",
-        orderBy: { field: "updatedAt", direction: "DESCENDING" }, limit });
+    async getRecentBusinessRecords() {
+      const records = [];
+      for await (const record of store.allDocuments(`${userPath}/records`)) records.push(record);
       return records.map(record => ({ id: record.id, ...record.data }));
     },
     async getLatestDraft(kind) {
@@ -22,28 +22,35 @@ function radarStore(store: DocumentStore): WorkspaceRadarStore {
       return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : null;
     },
     async createOpenLoop(loop) {
-      const id = "workspace-" + createHash("sha256").update(`${loop.source}:${loop.sourceId}`).digest("hex").slice(0, 40);
-      try {
-        await store.createDocument(`${userPath}/openLoops`, {
-          ...loop, userId: store.userId, createdAt: Date.now(), updatedAt: Date.now(),
-        }, id);
-      } catch (error) {
-        if (!(error instanceof DocumentStoreError && error.status === 409)) throw error;
-      }
-      return id;
+      return createSourceLoop(store, loop);
     },
     async updateOpenLoop(id, patch) {
       const { id: _id, createdAt: _createdAt, ...data } = patch;
-      await store.patchDocument(`${userPath}/openLoops/${id}`, { ...data, updatedAt: Date.now() });
+      await patchRadarLoop(store, id, data, versions.get(id));
     },
     async resolveOpenLoop(id) {
-      await store.patchDocument(`${userPath}/openLoops/${id}`, { status: "resolved", snoozedUntil: null, updatedAt: Date.now() });
+      await patchRadarLoop(store, id, { status: "resolved", snoozedUntil: null }, versions.get(id));
     },
   };
 }
 
+/** A stale scan cannot undo a newer manual resolution/snooze, even outside our advisory lock. */
+export async function patchRadarLoop(store: DocumentStore, id: string, patch: Record<string, unknown>, expectedVersion?: string): Promise<void> {
+  const path = `users/${store.userId}/openLoops/${id}`;
+  const current = await store.getDocument(path);
+  if (!current) return;
+  if (expectedVersion && current.updateTime !== expectedVersion) return;
+  try {
+    await store.patchDocument(path, { ...patch, updatedAt: Date.now() }, current.updateTime);
+  } catch (error) {
+    if (!(error instanceof DocumentStoreError && error.status === 409)) throw error;
+    // Re-read on conflict; a user's latest state wins. A later scan can reconcile metadata.
+    await store.getDocument(path);
+  }
+}
+
 /** One committed sweep per account/local calendar day across app opens and cron. */
-export async function sweepUser(userId: string, foreground = false, requestedTimeZone?: string): Promise<boolean> {
+export async function sweepUser(userId: string, foreground = false, requestedTimeZone?: string, force = false): Promise<boolean> {
   return new DocumentStore(userId).transaction(async store => {
     const root = `users/${userId}`;
     const [user, autonomy, preferences] = await Promise.all([
@@ -62,11 +69,11 @@ export async function sweepUser(userId: string, foreground = false, requestedTim
     const localDay = `${field("year")}-${field("month")}-${field("day")}`;
     const markerPath = `${root}/settings/radar-sweep`;
     const marker = await store.getDocument(markerPath);
-    if (marker?.data.localDay === localDay) return false;
-    const documents = await store.query({ parentPath: root, collectionId: "openLoops",
-      orderBy: { field: "updatedAt", direction: "DESCENDING" }, limit: 200 });
+    if (!force && marker?.data.localDay === localDay) return false;
+    const documents = [];
+    for await (const document of store.allDocuments(`${root}/openLoops`)) documents.push(document);
     const loops = documents.map(document => ({ ...document.data, id: document.id } as unknown as OpenLoop));
-    await syncWorkspaceRadar(loops, radarStore(store), timeZone);
+    await syncWorkspaceRadar(loops, radarStore(store, new Map(documents.map(document => [document.id, document.updateTime]))), timeZone);
     await store.patchDocument(markerPath, { localDay, timeZone, completedAt: Date.now(), updatedAt: Date.now() });
     return true;
   });

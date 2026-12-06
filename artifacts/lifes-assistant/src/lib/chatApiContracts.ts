@@ -21,6 +21,9 @@ export type ChatApiResponse = {
   githubReviewStatus?: string;
   data?: Record<string, unknown>;
   actions?: ChatAction[];
+  sources?: Array<{ title: string; url: string }>;
+  incomplete?: boolean;
+  cancelled?: boolean;
 };
 
 const ACTION_STATUSES: ChatActionStatus[] = ['done', 'approval_required', 'blocked', 'failed'];
@@ -73,12 +76,22 @@ export function parseChatApiResponse(value: unknown): ChatApiResponse {
     throw new Error('Invalid chat response.');
   }
   const actions = parseChatActions(record.actions);
+  const sources = Array.isArray(record.sources) ? record.sources.slice(0, 12).flatMap(item => {
+    if (!item || typeof item.url !== 'string' || typeof item.title !== 'string') return [];
+    try {
+      const url = new URL(item.url);
+      return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? [{ url: url.href, title: item.title.slice(0, 200) }] : [];
+    } catch { return []; }
+  }) : [];
   return {
     type: (record.type as ChatApiResponse['type']) || 'chat',
     message: record.message,
     ...(typeof record.githubReviewStatus === 'string' ? { githubReviewStatus: record.githubReviewStatus } : {}),
     ...(record.data && typeof record.data === 'object' ? { data: record.data as Record<string, unknown> } : {}),
     ...(actions.length ? { actions } : {}),
+    ...(sources.length ? { sources } : {}),
+    incomplete: record.incomplete === true,
+    cancelled: record.cancelled === true,
   };
 }
 
@@ -125,7 +138,7 @@ export function validateChatRequest(value: unknown):
       encodedChars += part.dataUrl.length;
     }
     if (declaredBytes > 2_400_000 || encodedChars > 3_500_000) {
-      return { valid: false, error: 'Attachments are too large.' };
+      return { valid: false, error: 'Attachments are too large. Keep combined files under 2.4 MB.' };
     }
   }
   if (Array.isArray(body.history) && body.history.length > 2000) {

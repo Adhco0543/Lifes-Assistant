@@ -9,6 +9,77 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Reply with JSON or SSE delta/status/done/error events; durable request IDs protect retries
+ */
+export const sendAssistantMessageBodyRequestIdRegExp = new RegExp('^chat-\\d{13}-[A-Za-z0-9_-]{1,80}$');
+export const sendAssistantMessageBodyMessageMax = 60000;
+
+export const sendAssistantMessageBodyStreamDefault = false;
+export const sendAssistantMessageBodyContinueResponseDefault = false;
+
+export const SendAssistantMessageBody = zod.object({
+  "requestId": zod.string().regex(sendAssistantMessageBodyRequestIdRegExp).optional(),
+  "message": zod.string().max(sendAssistantMessageBodyMessageMax).optional(),
+  "stream": zod.boolean().default(sendAssistantMessageBodyStreamDefault),
+  "continueResponse": zod.boolean().default(sendAssistantMessageBodyContinueResponseDefault)
+})
+
+export const SendAssistantMessageResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const cancelAssistantReplyBodyRequestIdRegExp = new RegExp('^chat-\\d{13}-[A-Za-z0-9_-]{1,80}$');
+
+
+export const CancelAssistantReplyBody = zod.object({
+  "requestId": zod.string().regex(cancelAssistantReplyBodyRequestIdRegExp)
+})
+
+export const CancelAssistantReplyResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const GetAssistantSettingsResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const UpdateAssistantSettingsBody = zod.object({
+  "webSearchEnabled": zod.boolean()
+})
+
+export const UpdateAssistantSettingsResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Verified owner only; update one existing user's server-owned daily allowance
+ */
+export const updateAssistantAllowanceBodyUserIdMax = 256;
+
+export const updateAssistantAllowanceBodyDailyMessagesMin = 0;
+export const updateAssistantAllowanceBodyDailyMessagesMax = 1000000;
+
+export const updateAssistantAllowanceBodyDailyAttachmentsMin = 0;
+export const updateAssistantAllowanceBodyDailyAttachmentsMax = 1000000;
+
+
+
+export const UpdateAssistantAllowanceBody = zod.object({
+  "userId": zod.string().min(1).max(updateAssistantAllowanceBodyUserIdMax),
+  "dailyMessages": zod.int().min(updateAssistantAllowanceBodyDailyMessagesMin).max(updateAssistantAllowanceBodyDailyMessagesMax),
+  "dailyAttachments": zod.int().min(updateAssistantAllowanceBodyDailyAttachmentsMin).max(updateAssistantAllowanceBodyDailyAttachmentsMax)
+})
+
+export const UpdateAssistantAllowanceResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Reconcile all this user's records with version-checked Radar writes
+ */
+export const RefreshWorkspaceRadarResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
  * Returns server health status
  * @summary Health check
  */

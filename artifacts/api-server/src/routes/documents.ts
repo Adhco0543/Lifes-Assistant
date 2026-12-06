@@ -5,6 +5,7 @@ import {
 } from "../lib/document-store";
 import { getExpressUser, devTestAuthEnabled, createDevSession, DEV_COOKIE } from "../lib/request-session";
 import { sweepUser } from "../imported/app/api/cron/life-radar/route";
+import { createSourceLoop } from "../lib/radar-loop-store";
 
 const router = Router();
 function object(value: unknown): Record<string, unknown> {
@@ -107,7 +108,11 @@ router.post("/documents", async (req, res, next) => {
     const path = collection(body.collectionPath);
     if (path === "chatRequests") throw new DocumentStoreError("Chat request state is server-owned.", 403);
     const id = body.docId === undefined ? undefined : string(body.docId);
-    const docId = await new DocumentStore(user.uid).createDocument(`users/${user.uid}/${path}`, object(body.data), id);
+    const data = object(body.data);
+    if (path === "profile") Object.assign(data, { email: user.email || "", displayName: user.displayName || "", emailVerified: user.emailVerified === true });
+    const store = new DocumentStore(user.uid);
+    const docId = path === "openLoops" ? await createSourceLoop(store, data)
+      : await store.createDocument(`users/${user.uid}/${path}`, data, id);
     res.status(201).json({ id: docId });
   } catch (error) { next(error); }
 });
@@ -120,7 +125,9 @@ router.patch("/documents", async (req, res, next) => {
     if (path === "chatRequests") throw new DocumentStoreError("Chat request state is server-owned.", 403);
     const id = string(body.docId);
     validateDocumentId(id);
-    await new DocumentStore(user.uid).patchDocument(`users/${user.uid}/${path}/${id}`, object(body.data),
+    const data = object(body.data);
+    if (path === "profile") Object.assign(data, { email: user.email || "", displayName: user.displayName || "", emailVerified: user.emailVerified === true });
+    await new DocumentStore(user.uid).patchDocument(`users/${user.uid}/${path}/${id}`, data,
       body.version === undefined ? undefined : string(body.version));
     res.json({ ok: true });
   } catch (error) { next(error); }
@@ -144,7 +151,7 @@ export async function saveMessageAtomically(store: DocumentStore, input: Record<
   validateDocumentId(conversationId);
   validateDocumentId(id);
   if (!["user", "assistant"].includes(string(input.role)) || typeof input.content !== "string"
-      || input.content.length > 20_000) throw new DocumentStoreError("Invalid message.", 400);
+      || input.content.length > 100_000) throw new DocumentStoreError("Invalid message.", 400);
   const root = `users/${store.userId}`;
   await store.transaction(async transaction => {
     const conversationPath = `${root}/conversations/${conversationId}`;

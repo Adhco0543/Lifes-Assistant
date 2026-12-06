@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from '../lib/authenticatedFetch';
 
 import React, { useEffect, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';

@@ -4,6 +4,7 @@ import { reportIntegrationFailure } from "../../../lib/integrationDiagnostics";
 import { TRANSCRIPTION_AUDIO_FIELD } from "../../../lib/transcriptionContracts";
 import { openai } from "../../../../lib/ai";
 import { transcriptionFile } from "../../../../lib/audio";
+import { recordAiUsage } from "../../../../lib/usage";
 
 /**
  * POST /api/transcribe
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     }
 
     if (audioFile.size > 25 * 1024 * 1024) {
-      return NextResponse.json({ error: "Audio file is too large." }, { status: 413 });
+      return NextResponse.json({ error: "Audio file exceeds the 25 MiB limit." }, { status: 413 });
     }
 
     if (audioFile.type && !audioFile.type.startsWith("audio/") && !audioFile.type.startsWith("video/")) {
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
       model: process.env.TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe",
       response_format: "json",
     });
+    await recordAiUsage((result as unknown as { usage?: { input_tokens?: number; output_tokens?: number } }).usage, process.env.TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe");
 
     // Estimate confidence based on text length and content
     const confidence = estimateConfidence(result.text);
@@ -53,8 +55,8 @@ export async function POST(request: Request) {
   } catch (error) {
     reportIntegrationFailure("openai", "request");
     return NextResponse.json(
-      { error: "Transcription failed" },
-      { status: 500 }
+      { error: "Transcription is temporarily unavailable. Your recording was not submitted as a message. Please retry." },
+      { status: 503 }
     );
   }
 }

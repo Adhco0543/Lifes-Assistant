@@ -54,6 +54,7 @@ export interface ExecutorContext {
   background?: boolean;
   now?: () => number;
   fetchImpl?: typeof fetch;
+  requestClaim?: { path: string; leaseToken: string };
 }
 
 type Store = FirestoreRestClient;
@@ -428,6 +429,11 @@ export class ToolExecutor {
     const definition = TOOL_INDEX[call.name];
     if (!definition || !cleanToolArgs(call.name, call.arguments).ok) return this.executeOnce(call);
     return this.store.transaction(async store => {
+      if (this.context.requestClaim) {
+        const claim = await store.getDocument(this.context.requestClaim.path);
+        if (claim?.data.leaseToken !== this.context.requestClaim.leaseToken) throw new Error("Chat request ownership changed.");
+        if (claim.data.cancelRequestedAt) throw new DOMException("Stopped", "AbortError");
+      }
       const path = `users/${this.context.uid}/events/${receiptId(this.context.conversationId, call.callId)}`;
       const previous = await store.getDocument(path);
       if (previous?.data.executionResult) return previous.data.executionResult as unknown as ToolExecutionResult;

@@ -5,8 +5,10 @@ import { consumeAssistantPrompt } from '../lib/assistantPrompt';
 import type { ChatMessage, Conversation } from '../lib/backend';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, SUPPORTED_ATTACHMENT_EXTENSIONS, formatFileSize, readFileAsDataUrl, prepareImageAttachment } from '../lib/chatAttachments';
 import type { PendingAttachment } from '../lib/chatAttachments';
-import { currentChatContext, recallKeywords, compactConversationMessages } from '../lib/chatContext';
-import { parseChatApiResponse } from '../lib/chatApiContracts';
+import { currentChatContext } from '../lib/chatContext';
+import { sendChat } from '../lib/chatStream';
+import { authenticatedFetch } from '../lib/authenticatedFetch';
+import { apiPath } from '../lib/backend';
 import type { ChatApiResponse, ChatAction } from '../lib/chatApiContracts';
 import ChatActionReceipts from './ChatActionReceipts';
 import MarkdownLite from './MarkdownLite';
@@ -21,9 +23,6 @@ interface AdvancedChatProps {
 }
 
 const MAX_VISIBLE_CHAT_MESSAGES = 2000;
-const MAX_PRIOR_CONTEXT_CHARS = 7000;
-const MAX_RECALL_CONVERSATIONS = 10;
-const MAX_RECALL_MESSAGES_PER_CONVERSATION = 400;
 
 type RadarApiLoop = {
   title: string;
@@ -45,6 +44,7 @@ type RetryableChatRequest = {
   requestId: string;
   userMessage: ChatMessage;
   attachments: PendingAttachment[];
+  payload?: Record<string, unknown>;
 };
 
 function createChatRequestId(): string {
@@ -98,6 +98,10 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [streamStatus, setStreamStatus] = useState('');
+  const [stopping, setStopping] = useState(false);
+  const activeRequest = useRef('');
+  const continueRequest = useRef(false);
   const [failedRequest, setFailedRequest] = useState<RetryableChatRequest | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -108,7 +112,6 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [responseStyle, setResponseStyle] = useState<'concise' | 'balanced' | 'detailed'>('balanced');
   const [memoryEnabled, setMemoryEnabled] = useState(true);
-  const [persistentMemory, setPersistentMemory] = useState<string[]>([]);
   const [pendingAction, setPendingAction] = useState<ChatApiResponse | null>(null);
   // Receipts for tool actions, keyed by the assistant message they belong to.
   // Kept in memory; the durable copy is in the Action Ledger (users/{uid}/events).
@@ -193,73 +196,6 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
     };
   }, [userId]);
 
-  useEffect(() => {
-    let active = true;
-
-    const loadPersistentMemory = async () => {
-      try {
-        const [records, profile] = await Promise.all([
-          firebaseBackend.getRecentBusinessRecords(100),
-          firebaseBackend.getUserProfile(userId),
-        ]);
-        if (!active) return;
-
-        const memories = records
-          .filter((record) => record.kind === 'memory')
-          .map((record) => String(((record.data || {}) as Record<string, unknown>).text || '').trim())
-          .filter(Boolean);
-
-        const people = records
-          .filter((record) => record.kind === 'person')
-          .map((record) => {
-            const data = (record.data || {}) as Record<string, unknown>;
-            const name = String(data.name || '').trim();
-            if (!name) return '';
-            const relationship = String(data.relationship || '').trim();
-            const notes = String(data.notes || '').trim();
-            return [
-              'Person: ' + name,
-              relationship ? 'Relationship: ' + relationship : '',
-              notes ? 'Context: ' + notes : '',
-            ].filter(Boolean).join(' · ');
-          })
-          .filter(Boolean);
-
-        const projects = records
-          .filter((record) => record.kind === 'project')
-          .map((record) => {
-            const data = (record.data || {}) as Record<string, unknown>;
-            const name = String(data.name || '').trim();
-            if (!name) return '';
-            const goal = String(data.goal || '').trim();
-            const status = String(data.status || 'active').trim();
-            const notes = String(data.notes || '').trim();
-            return [
-              'Project: ' + name,
-              'Status: ' + status,
-              goal ? 'Goal: ' + goal : '',
-              notes ? 'Context: ' + notes : '',
-            ].filter(Boolean).join(' · ');
-          })
-          .filter(Boolean);
-
-        const focus = profile?.getting_to_know_you as Record<string, unknown> | undefined;
-        const onboardingFocus =
-          focus && typeof focus === 'object' &&
-          typeof focus.focus === 'string' && focus.focus.trim()
-            ? ['User-selected focus: ' + focus.focus.trim().slice(0, 240)]
-            : [];
-        setPersistentMemory(memories.concat(people, projects, onboardingFocus).slice(0, 50));
-      } catch {
-        if (active) setPersistentMemory([]);
-      }
-    };
-
-    loadPersistentMemory();
-    return () => {
-      active = false;
-    };
-  }, [userId]);
 
   const loadConversation = useCallback(async (conversationId: string, conversationTitle?: string) => {
     const requestNumber = ++conversationLoadSequence.current;
@@ -499,7 +435,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         .slice(0, 20);
 
       if (firebaseBackend.getCurrentUser()?.uid !== token) return;
-      const response = await fetch('/api/life-radar', {
+      const response = await authenticatedFetch(apiPath('/life-radar'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -522,12 +458,14 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       if (!response.ok) return;
 
       const data = (await response.json()) as RadarApiResponse;
+      if (firebaseBackend.getCurrentUser()?.uid !== token) return;
       const detected = Array.isArray(data.openLoops) ? data.openLoops : [];
       const resolvedIds = new Set(
         Array.isArray(data.resolveLoopIds) ? data.resolveLoopIds : []
       );
 
       for (const loop of activeConversationLoops) {
+        if (firebaseBackend.getCurrentUser()?.uid !== token) return;
         if (resolvedIds.has(loop.id)) {
           await firebaseBackend.resolveOpenLoop(loop.id);
         }
@@ -545,6 +483,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       let createdCount = 0;
 
       for (const loop of detected) {
+        if (firebaseBackend.getCurrentUser()?.uid !== token) return;
         const key = normalizeLoopKey(loop.title, loop.waitingOn);
         if (!key || knownKeys.has(key)) continue;
 
@@ -685,6 +624,10 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
     setFailedRequest(null);
 
     const requestId = retryRequest?.requestId || createChatRequestId();
+    activeRequest.current = requestId;
+    setStopping(false);
+    setStreamStatus('Thinking…');
+    let requestPayload: Record<string, unknown> | undefined = retryRequest?.payload;
     const outgoingAttachments = retryRequest?.attachments || attachments;
     const typedMessage = retryRequest?.userMessage.content.trim() || input.trim();
     const userMessage =
@@ -718,97 +661,11 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       }
     }
 
-    if (!retryRequest) void captureLifeRadar(userMessage);
 
-    let canRetry = true;
+    const canRetry = true;
     try {
       const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Authentication required');
-
-      // Retrieve relevant account-scoped history. Date questions use message timestamps,
-      // not only the conversation's last-updated date or keyword similarity.
-      let recentConversationContext = '';
-      if (memoryEnabled && firebaseBackend.isAvailable()) {
-        try {
-          const isRecallRequest = /remember|recollect|recall|yesterday|last (?:chat|time|week)|previous (?:chat|conversation)|we (?:talked|discussed)|what did we/i.test(userMessage);
-          const asksYesterday = /yesterday/i.test(userMessage);
-          const now = new Date();
-          const yesterdayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-          const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-          const previous = (await firebaseBackend.getConversations(isRecallRequest ? 40 : 4))
-            .filter((conversation) => conversation.id !== currentConversationId)
-            .filter((conversation) => !asksYesterday ||
-              (conversation.createdAt < todayStart && conversation.updatedAt >= yesterdayStart))
-            .slice(0, isRecallRequest ? MAX_RECALL_CONVERSATIONS : 3);
-          const keywords = recallKeywords(userMessage);
-          const candidates = await Promise.all(previous.map(async (conversation, index) => {
-            const messageLimit = isRecallRequest ? MAX_RECALL_MESSAGES_PER_CONVERSATION : 120;
-            const allSaved = (await firebaseBackend.getMessages(conversation.id, messageLimit))
-              .filter((item) => item.role === 'user' || item.role === 'assistant');
-            const saved = asksYesterday
-              ? allSaved.filter((item) => item.timestamp >= yesterdayStart && item.timestamp < todayStart)
-              : allSaved;
-            const compacted = compactConversationMessages(saved, keywords, asksYesterday ? 12 : 10);
-            const content = compacted.map((item) =>
-              '[' + localDateKey(new Date(item.timestamp)) + '] ' + item.role + ': ' + item.content
-            ).join('\n');
-            const searchable = (conversation.title + '\n' +
-              saved.map((item) => item.content.slice(0, 1800)).join('\n')).toLowerCase();
-            const relevance = keywords.reduce((sum, word) => sum + (searchable.includes(word) ? 10 : 0), 0);
-            return {
-              conversation,
-              content,
-              relevance,
-              index,
-              savedCount: saved.length,
-              compactedCount: compacted.length,
-              retrievalCapped: allSaved.length >= messageLimit,
-            };
-          }));
-          const matching = candidates.filter((item) => item.savedCount > 0);
-          if (!asksYesterday) {
-            matching.sort((a, b) => b.relevance - a.relevance || a.index - b.index);
-          } else {
-            matching.sort((a, b) => a.conversation.createdAt - b.conversation.createdAt);
-          }
-          let remaining = MAX_PRIOR_CONTEXT_CHARS;
-          const selected: string[] = [];
-          let included = 0;
-          for (const candidate of matching.slice(0, isRecallRequest ? 5 : 2)) {
-            if (!candidate.content || remaining < 500) break;
-            const heading = 'Saved conversation: ' + candidate.conversation.title + ' (' +
-              new Date(candidate.conversation.updatedAt).toLocaleDateString() +
-              ', ' + candidate.savedCount + ' matching saved messages' +
-              (asksYesterday ? ' from yesterday' : '') + '):\n';
-            const available = Math.max(0, remaining - heading.length - 180);
-            if (available < 300) break;
-            const omitted = candidate.compactedCount < candidate.savedCount ||
-              candidate.content.length > available ||
-              candidate.retrievalCapped;
-            const excerpt = candidate.content.length > available
-              ? candidate.content.slice(-available)
-              : candidate.content;
-            selected.push(heading + (omitted
-              ? '[Compact excerpt selected for relevance and timeline coverage; some messages are omitted.]\n'
-              : '[Complete set of matching messages retrieved for this excerpt.]\n') + excerpt);
-            included++;
-            remaining -= selected[selected.length - 1].length;
-          }
-          const dateLabel = asksYesterday
-            ? 'Yesterday is ' + localDateKey(new Date(yesterdayStart)) + ' in the user local time zone. '
-            : '';
-          const coverage = 'Retrieved compact excerpts from ' + included + ' of ' + matching.length +
-            ' matching saved conversations' +
-            (asksYesterday ? ' containing messages dated yesterday' : '') +
-            '. The search checks up to 40 recent conversations and compresses long chats before sending them to the model. ' +
-            (included < matching.length ? 'Some conversations were omitted due to context limits. ' : '') +
-            'Do not claim that this is every conversation the user ever had.\n';
-          recentConversationContext = dateLabel + coverage + selected.join('\n\n');
-        } catch (error) {
-          reportIntegrationFailure('firebase', 'load');
-          setHistoryStatus('Previous conversations could not be retrieved. Your current chat still works.');
-        }
-      }
 
       const chatContext = memoryEnabled ? currentChatContext(messages) : { selected: [], omitted: 0 };
       // Preserve local calendar dates for messages in the currently open conversation.
@@ -822,18 +679,13 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       });
 
       if (firebaseBackend.getCurrentUser()?.uid !== userId) return;
-      const apiResponse = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      requestPayload ??= {
           requestId,
           message: userMessage,
           businessContext,
           chatbotName,
           responseStyle,
           memoryEnabled,
-          persistentMemory: memoryEnabled ? persistentMemory : [],
-          recentConversationContext: memoryEnabled ? recentConversationContext : '',
           attachments: outgoingAttachments.map(({ name, type, size, dataUrl }) => ({
             name,
             type,
@@ -845,23 +697,38 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
           localDate: localDateKey(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
           enableTools: true,
+          continueResponse: continueRequest.current,
           conversationId: currentConversationId || undefined,
-        }),
+      };
+      continueRequest.current = false;
+      let partial = '';
+      const data = await sendChat(requestPayload, {
+        delta(text) {
+          if (firebaseBackend.getCurrentUser()?.uid !== userId) return;
+          partial += text;
+          setStreamStatus('Writing…');
+          const content = partial;
+          setMessages(previous => {
+            const id = 'assistant-' + requestId;
+            const found = previous.some(message => message.id === id);
+            return found ? previous.map(message => message.id === id ? { ...message, content } : message)
+              : [...previous, { id, userId: 'ai-assistant', conversationId: currentConversationId || 'local', role: 'assistant', content, timestamp: Date.now() }];
+          });
+        },
+        status(message) { if (firebaseBackend.getCurrentUser()?.uid === userId) setStreamStatus(message); },
+        actions(actions) {
+          if (!actions.length || firebaseBackend.getCurrentUser()?.uid !== userId) return;
+          const id = 'assistant-' + requestId;
+          setMessageActions(previous => ({ ...previous, [id]: actions }));
+          setMessages(previous => previous.some(message => message.id === id) ? previous : [...previous, {
+            id, userId: 'ai-assistant', conversationId: currentConversationId || 'local', role: 'assistant',
+            content: actions.map(action => action.summary).join('\n'), timestamp: Date.now(), actions,
+          }]);
+          window.dispatchEvent(new CustomEvent('life-workspace-changed', { detail: { type: 'assistant-action' } }));
+        },
       });
-
       if (firebaseBackend.getCurrentUser()?.uid !== userId) return;
-      if (!apiResponse.ok) {
-        const failure = await apiResponse.json().catch(() => null) as { message?: string; error?: string } | null;
-        if (apiResponse.status === 409) canRetry = false;
-        const candidateMessage = failure?.message || failure?.error;
-        const knownMessage = typeof candidateMessage === 'string' &&
-          candidateMessage.length > 0 && candidateMessage.length <= 500
-          ? candidateMessage : undefined;
-        throw new Error('Chat service: ' + (knownMessage ||
-          (apiResponse.status === 401 ? 'Please sign in again.' : 'The AI service is unavailable. Please try again.')));
-      }
-
-      const data = parseChatApiResponse(await apiResponse.json());
+      if (!data.cancelled && !retryRequest) void captureLifeRadar(userMessage);
 
       const response =
         data.message || "I received your message, but I couldn't generate a response.";
@@ -877,9 +744,13 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         role: 'assistant',
         content: response,
         timestamp: Date.now(),
+        sources: data.sources,
+        incomplete: data.incomplete,
+        cancelled: data.cancelled,
+        actions: data.actions,
       };
 
-      setMessages((prev) => [...prev.filter((message) => message.id !== 'error-' + requestId), assistantMsg]);
+      setMessages((prev) => [...prev.filter((message) => message.id !== 'error-' + requestId && message.id !== assistantMsg.id), assistantMsg]);
 
       if (data.actions?.length) {
         setMessageActions((current) => ({ ...current, [assistantMsg.id]: data.actions || [] }));
@@ -919,14 +790,26 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       };
 
       setMessages((prev) => [...prev.filter((message) => message.id !== errorMsg.id), errorMsg]);
-      if (canRetry) setFailedRequest({ requestId, userMessage: userMsg, attachments: outgoingAttachments });
+      if (canRetry) setFailedRequest({ requestId, userMessage: userMsg, attachments: outgoingAttachments, payload: requestPayload });
       if (!canRetry) setHistoryStatus('This request may still be processing. Check your conversation before trying it again.');
     } finally {
       setIsLoading(false);
+      setStreamStatus('');
+      setStopping(false);
+      activeRequest.current = '';
       sendLockRef.current = false;
       inputRef.current?.focus();
     }
-  }, [input, attachments, isLoading, currentConversationId, businessContext, chatbotName, responseStyle, memoryEnabled, persistentMemory, messages, userId, captureLifeRadar]);
+  }, [input, attachments, isLoading, currentConversationId, businessContext, chatbotName, responseStyle, memoryEnabled, messages, userId, captureLifeRadar]);
+
+  const stopReply = async () => {
+    if (!activeRequest.current || stopping) return;
+    setStopping(true); setStreamStatus('Stopping…');
+    try {
+      const response = await authenticatedFetch(apiPath('/chat/cancel'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId: activeRequest.current }) });
+      if (!response.ok) throw new Error('Stop failed');
+    } catch { setStopping(false); setStreamStatus('Could not confirm Stop. Please retry.'); }
+  };
 
   useEffect(() => {
     if (!queuedLaunch || !input.trim() || isLoading) return;
@@ -1111,6 +994,12 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
                         <div key={idx}>{line}</div>
                       ))
                     )}
+                    {msg.sources?.length ? <nav aria-label="Reply sources" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+                      {msg.sources.map((source, index) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" style={{ color: '#d9c9ff', fontSize: '.8rem', textDecoration: 'underline' }}>{index + 1}. {source.title}</a>)}
+                    </nav> : null}
+                    {!isLoading && (msg.incomplete || msg.cancelled) && <button type="button" onClick={() => {
+                      continueRequest.current = true; setInput('Continue this incomplete answer from where it stopped. Do not repeat completed actions:\n' + msg.content.slice(-1200)); setQueuedLaunch(true);
+                    }}>Continue</button>}
                     {msg.attachments?.length ? (
                       <div className="message-attachments">
                         {msg.attachments.map((attachment, index) => (
@@ -1121,9 +1010,9 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
                         ))}
                       </div>
                     ) : null}
-                    {messageActions[msg.id]?.length ? (
+                    {(messageActions[msg.id] || msg.actions)?.length ? (
                       <ChatActionReceipts
-                        actions={messageActions[msg.id]}
+                        actions={messageActions[msg.id] || msg.actions || []}
                         onUpdate={(callId, patch) => updateMessageAction(msg.id, callId, patch)}
                       />
                     ) : null}
@@ -1135,9 +1024,8 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
             {isLoading && (
               <div className="message message-assistant">
                 <div className="message-bubble typing">
-                  <span className="typing-dot" />
-                  <span className="typing-dot" />
-                  <span className="typing-dot" />
+                  <span role="status" aria-live="polite">{streamStatus || 'Thinking…'}</span>
+                  <button type="button" onClick={() => void stopReply()} disabled={stopping} style={{ marginLeft: 12, color: '#f4f4f4', border: '1px solid #777', borderRadius: 8, padding: '6px 12px' }}>{stopping ? 'Stopping…' : 'Stop'}</button>
                 </div>
               </div>
             )}
@@ -1787,11 +1675,16 @@ const styles = `
 
   .input-wrapper {
     display: flex;
+    min-width: 0;
     gap: 0.5rem;
     background: #2f2f2f;
     border: 1px solid #4a4a4a;
     border-radius: 24px;
     padding: 0.4rem;
+  }
+  .input-wrapper:focus-within {
+    border-color: #d9c9ff;
+    box-shadow: 0 0 0 1px #d9c9ff;
   }
 
   .file-input {
@@ -1800,6 +1693,7 @@ const styles = `
 
   .input-wrapper input {
     flex: 1;
+    min-width: 0;
     background: transparent;
     border: none;
     color: white;

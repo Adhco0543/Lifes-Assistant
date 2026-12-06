@@ -18,8 +18,9 @@ const backend = vi.hoisted(() => ({
   getCurrentUser: vi.fn(), getRecentEvents: vi.fn(), saveDraft: vi.fn(),
   saveBusinessRecord: vi.fn(), deleteBusinessRecord: vi.fn(), trackEvent: vi.fn(),
   resolveOpenLoop: vi.fn(), snoozeOpenLoop: vi.fn(), makeTaskFromOpenLoop: vi.fn(),
+  request: vi.fn(), updateBusinessRecord: vi.fn(),
 }));
-vi.mock("../artifacts/lifes-assistant/src/lib/backend", () => ({ firebaseBackend: backend }));
+vi.mock("../artifacts/lifes-assistant/src/lib/backend", () => ({ firebaseBackend: backend, backend }));
 vi.mock("../artifacts/lifes-assistant/src/components/HoldToTalk", () => ({ default: () => null }));
 vi.mock("../artifacts/lifes-assistant/src/components/LifeRadarPanel", () => ({ default: () => null }));
 
@@ -44,6 +45,12 @@ beforeEach(() => {
   backend.saveDraft.mockResolvedValue(undefined);
   backend.saveBusinessRecord.mockResolvedValue("saved-fictional-memory");
   backend.trackEvent.mockResolvedValue(undefined);
+  backend.updateBusinessRecord.mockResolvedValue(undefined);
+  backend.request.mockImplementation(async path => {
+    if (path === "/documents/query") return { documents: (await backend.getRecentBusinessRecords()).map(record => ({ id: record.id, data: record })) };
+    if (path === "/assistant/settings") return { webSearchAvailable: true, webSearchEnabled: true, usage: { day: "2026-12-06", ownerExempt: false, limits: { dailyMessages: 200, dailyAttachments: 20 }, used: { messages: 0, attachments: 0 } } };
+    return { ok: true };
+  });
 });
 afterEach(cleanup);
 
@@ -121,6 +128,34 @@ it("does not claim memory is empty when loading failed", async () => {
   render(<Memory />);
   expect(await screen.findByText("Could not load saved memory. It has not been deleted.")).toBeTruthy();
   expect(screen.queryByText("No persistent memories yet.")).toBeNull();
+});
+
+it("edits an explicitly saved memory without creating a second record", async () => {
+  backend.getRecentBusinessRecords.mockResolvedValue([{ id: "memory-one", kind: "memory", data: { text: "Original fictional preference", category: "General" }, createdAt: 1 }]);
+  render(<Memory />);
+  await screen.findByText("Original fictional preference");
+  fireEvent.click(screen.getByRole("button", { name: "Edit", exact: true }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Memory to save" }), { target: { value: "Edited fictional preference" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save memory changes" }));
+  await waitFor(() => expect(backend.updateBusinessRecord).toHaveBeenCalledWith("memory-one", { text: "Edited fictional preference", category: "General" }));
+  expect(backend.saveBusinessRecord).not.toHaveBeenCalled();
+});
+
+it("lets a user turn web search off and saves the real preference", async () => {
+  render(<Memory />);
+  const toggle = await screen.findByRole("checkbox", { name: /Allow live web search/ });
+  fireEvent.click(toggle);
+  await waitFor(() => expect(backend.request).toHaveBeenCalledWith("/assistant/settings", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ webSearchEnabled: false }) })));
+});
+it("restores the saved search preference if saving fails", async () => {
+  const request = backend.request.getMockImplementation();
+  backend.request.mockImplementation((path, options) => options?.method === "PATCH" && path === "/assistant/settings"
+    ? Promise.reject(new Error("Fictional outage")) : request?.(path, options));
+  render(<Memory />);
+  const toggle = await screen.findByRole("checkbox", { name: /Allow live web search/ });
+  fireEvent.click(toggle);
+  await screen.findByText("Your search setting could not be saved. It has not changed.");
+  expect((toggle as HTMLInputElement).checked).toBe(true);
 });
 
 it("can pause memory without deleting any stored records", async () => {

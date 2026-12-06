@@ -10,6 +10,7 @@ import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./mid
 import { requireSession } from "./lib/request-session";
 import documentRouter from "./routes/documents";
 import { DocumentStoreError } from "./lib/document-store";
+import assistantRouter from "./routes/assistant";
 
 const app: Express = express();
 
@@ -43,8 +44,8 @@ app.use(
   })),
 );
 app.use("/api", requireSession);
-app.use("/api", express.json({ limit: "1mb", type: "application/json" }), documentRouter);
-app.use("/api", express.raw({ type: () => true, limit: "25mb" }), importedRouter);
+app.use("/api", express.json({ limit: "4mb", type: "application/json" }), documentRouter, assistantRouter);
+app.use("/api", express.raw({ type: () => true, limit: "26mb" }), importedRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -54,8 +55,12 @@ app.use(((error, _req, res, _next) => {
     res.status(error.status).json({ error: error.message });
     return;
   }
-  logger.error({ err: error }, "API request failed");
-  res.status(500).json({ error: "Request could not be completed." });
+  logger.error({ kind: error instanceof Error ? error.name : "unknown" }, "API request failed");
+  if ((error as { type?: string }).type === "entity.too.large") {
+    res.status(413).json({ error: "Upload is too large. Chat attachments have a combined 2.4 MB limit; audio has a 25 MiB limit." });
+    return;
+  }
+  res.status(503).json({ error: "Your workspace is temporarily unavailable. Please retry." });
 }) as express.ErrorRequestHandler);
 
 export default app;

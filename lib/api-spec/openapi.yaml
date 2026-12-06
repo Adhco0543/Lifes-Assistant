@@ -13,6 +13,87 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /chat:
+    post:
+      operationId: sendAssistantMessage
+      summary: Reply with JSON or SSE delta/status/done/error events; durable request IDs protect retries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantMessageInput"
+      responses:
+        "200":
+          description: Complete cached JSON reply or SSE stream
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JsonData" }
+            text/event-stream:
+              schema: { type: string }
+        default:
+          $ref: "#/components/responses/RequestError"
+  /chat/cancel:
+    post:
+      operationId: cancelAssistantReply
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantCancellation" }
+      responses:
+        "200":
+          description: Stop requested for this user's active job; partial response remains cached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JsonData" }
+  /assistant/settings:
+    get:
+      operationId: getAssistantSettings
+      responses:
+        "200":
+          description: Search preference and this user's own daily usage; token counts may be unknown after cancellation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JsonData" }
+    patch:
+      operationId: updateAssistantSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantPreferences" }
+      responses:
+        "200":
+          description: Preference saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OperationAcknowledgement" }
+  /assistant/allowances:
+    patch:
+      operationId: updateAssistantAllowance
+      summary: Verified owner only; update one existing user's server-owned daily allowance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantAllowance" }
+      responses:
+        "200":
+          description: Allowance saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OperationAcknowledgement" }
+  /workspace/radar-refresh:
+    post:
+      operationId: refreshWorkspaceRadar
+      summary: Reconcile all this user's records with version-checked Radar writes
+      responses:
+        "200":
+          description: Scan completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JsonData" }
   /healthz:
     get:
       operationId: healthCheck
@@ -196,6 +277,36 @@ components:
               ok: { type: boolean }
             required: [ok]
   schemas:
+    OperationAcknowledgement:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    AssistantMessageInput:
+      type: object
+      additionalProperties: true
+      properties:
+        requestId: { type: string, pattern: "^chat-\\d{13}-[A-Za-z0-9_-]{1,80}$" }
+        message: { type: string, maxLength: 60000 }
+        stream: { type: boolean, default: false }
+        continueResponse: { type: boolean, default: false }
+    AssistantCancellation:
+      type: object
+      required: [requestId]
+      properties:
+        requestId: { type: string, pattern: "^chat-\\d{13}-[A-Za-z0-9_-]{1,80}$" }
+    AssistantPreferences:
+      type: object
+      required: [webSearchEnabled]
+      properties:
+        webSearchEnabled: { type: boolean }
+    AssistantAllowance:
+      type: object
+      required: [userId, dailyMessages, dailyAttachments]
+      properties:
+        userId: { type: string, minLength: 1, maxLength: 256 }
+        dailyMessages: { type: integer, minimum: 0, maximum: 1000000 }
+        dailyAttachments: { type: integer, minimum: 0, maximum: 1000000 }
     TaskFromLoopRequest:
       type: object
       properties:

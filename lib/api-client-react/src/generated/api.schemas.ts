@@ -5,6 +5,47 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface OperationAcknowledgement {
+  ok: boolean;
+}
+
+export interface AssistantMessageInput {
+  /** @pattern ^chat-\d{13}-[A-Za-z0-9_-]{1,80}$ */
+  requestId?: string;
+  /** @maxLength 60000 */
+  message?: string;
+  stream?: boolean;
+  continueResponse?: boolean;
+  [key: string]: unknown;
+ }
+
+export interface AssistantCancellation {
+  /** @pattern ^chat-\d{13}-[A-Za-z0-9_-]{1,80}$ */
+  requestId: string;
+}
+
+export interface AssistantPreferences {
+  webSearchEnabled: boolean;
+}
+
+export interface AssistantAllowance {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  userId: string;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  dailyMessages: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  dailyAttachments: number;
+}
+
 export interface TaskFromLoopRequest {
   loopId: string;
 }
