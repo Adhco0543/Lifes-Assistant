@@ -1,8 +1,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { consumeAssistantPrompt } from '../lib/assistantPrompt';
-import type { ChatMessage, Conversation } from '../lib/firebaseBackend';
+import type { ChatMessage, Conversation } from '../lib/backend';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, SUPPORTED_ATTACHMENT_EXTENSIONS, formatFileSize, readFileAsDataUrl, prepareImageAttachment } from '../lib/chatAttachments';
 import type { PendingAttachment } from '../lib/chatAttachments';
 import { currentChatContext, recallKeywords, compactConversationMessages } from '../lib/chatContext';
@@ -486,7 +486,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
 
   const captureLifeRadar = useCallback(async (message: string) => {
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) return;
 
       const existing = await firebaseBackend.getOpenLoops(50);
@@ -498,11 +498,11 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         )
         .slice(0, 20);
 
+      if (firebaseBackend.getCurrentUser()?.uid !== token) return;
       const response = await fetch('/api/life-radar', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({
           message,
@@ -722,7 +722,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
 
     let canRetry = true;
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Authentication required');
 
       // Retrieve relevant account-scoped history. Date questions use message timestamps,
@@ -821,9 +821,10 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
           : item.content };
       });
 
+      if (firebaseBackend.getCurrentUser()?.uid !== userId) return;
       const apiResponse = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           requestId,
           message: userMessage,
@@ -848,6 +849,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         }),
       });
 
+      if (firebaseBackend.getCurrentUser()?.uid !== userId) return;
       if (!apiResponse.ok) {
         const failure = await apiResponse.json().catch(() => null) as { message?: string; error?: string } | null;
         if (apiResponse.status === 409) canRetry = false;

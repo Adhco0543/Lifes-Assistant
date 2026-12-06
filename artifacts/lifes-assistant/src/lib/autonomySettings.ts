@@ -1,14 +1,12 @@
-import { Timestamp, doc, getDoc, setDoc, collection, getFirestore, type Firestore } from "firebase/firestore";
-import { firebaseBackend } from "./firebaseBackend";
+import { firebaseBackend } from "./backend";
 
 // Resolve Firestore through the shared backend so the default Firebase app is
 // always initialized with the real config before this module touches it.
-async function getDb(): Promise<Firestore> {
+async function checkOwner(userId: string): Promise<void> {
   await firebaseBackend.initialize();
-  if (!firebaseBackend.isAvailable()) {
-    throw new Error("Firebase is not configured, so autonomy settings cannot be loaded.");
+  if (firebaseBackend.getCurrentUser()?.uid !== userId) {
+    throw new Error("Sign in to your own workspace to manage autonomy settings.");
   }
-  return getFirestore();
 }
 
 export interface AutonomySettings {
@@ -68,8 +66,8 @@ export interface AutonomySettings {
   };
 
   // Metadata
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: number;
+  updatedAt: number;
   lastModifiedBy?: string;
 }
 
@@ -114,8 +112,8 @@ export const DEFAULT_AUTONOMY_SETTINGS: AutonomySettings = {
     enabled: false,
   },
 
-  createdAt: Timestamp.now(),
-  updatedAt: Timestamp.now(),
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
 };
 
 /**
@@ -127,17 +125,17 @@ export class AutonomySettingsManager {
    */
   static async getSettings(userId: string): Promise<AutonomySettings> {
     try {
-      const db = await getDb();
-      const docRef = doc(collection(db, "users", userId, "settings"), "autonomy");
-      const docSnap = await getDoc(docRef);
+      await checkOwner(userId);
+      const result = await firebaseBackend.request("/documents?collectionPath=settings&docId=autonomy");
+      const docSnap = result.document;
 
-      if (docSnap.exists()) {
-        const data = docSnap.data();
+      if (docSnap) {
+        const data = docSnap.data;
         return {
           ...DEFAULT_AUTONOMY_SETTINGS,
           ...data,
-          createdAt: data.createdAt || Timestamp.now(),
-          updatedAt: data.updatedAt || Timestamp.now(),
+          createdAt: data.createdAt || Date.now(),
+          updatedAt: data.updatedAt || Date.now(),
         } as AutonomySettings;
       }
 
@@ -145,7 +143,7 @@ export class AutonomySettingsManager {
       return DEFAULT_AUTONOMY_SETTINGS;
     } catch (error) {
       console.error("Error getting autonomy settings:", error);
-      return DEFAULT_AUTONOMY_SETTINGS;
+      throw error;
     }
   }
 
@@ -154,17 +152,19 @@ export class AutonomySettingsManager {
    */
   static async updateSettings(userId: string, settings: Partial<AutonomySettings>): Promise<void> {
     try {
-      const db = await getDb();
-      const docRef = doc(collection(db, "users", userId, "settings"), "autonomy");
+      await checkOwner(userId);
       const current = await this.getSettings(userId);
 
       const updated: AutonomySettings = {
         ...current,
         ...settings,
-        updatedAt: Timestamp.now(),
+        updatedAt: Date.now(),
       };
 
-      await setDoc(docRef, updated);
+      await firebaseBackend.request("/documents", {
+        method: "PATCH",
+        body: JSON.stringify({ collectionPath: "settings", docId: "autonomy", data: updated }),
+      });
     } catch (error) {
       console.error("Error updating autonomy settings:", error);
       throw error;

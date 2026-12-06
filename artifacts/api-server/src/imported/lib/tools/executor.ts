@@ -12,6 +12,7 @@
 // holds for things she tried to do as well.
 
 import { deliverEmail } from '../emailDelivery';
+import { createHash } from "node:crypto";
 import { FirestoreRestClient, type FirestoreDocument, type FirestoreValue } from './firestoreRest';
 import { decide, localMinutesFor, type PolicyResult, type PolicySettings } from './policy';
 import { cleanToolArgs, TOOL_INDEX, type CleanArgs } from './registry';
@@ -47,8 +48,7 @@ export interface ToolExecutionResult {
 
 export interface ExecutorContext {
   uid: string;
-  idToken: string;
-  projectId: string;
+  store?: FirestoreRestClient;
   timeZone?: string;
   conversationId?: string;
   background?: boolean;
@@ -88,8 +88,7 @@ async function countExecutedToday(store: Store, uid: string, now: number, timeZo
       return data.actor === 'assistant' && data.status === 'done';
     }).length;
   } catch (error) {
-    console.warn('Could not count today\'s actions; assuming none:', error);
-    return 0;
+    throw new Error("Action limits could not be verified. Please retry.");
   }
 }
 
@@ -382,7 +381,6 @@ async function runTool(store: Store, uid: string, name: string, args: CleanArgs,
 // ---- Receipts ----------------------------------------------------------------
 
 async function writeReceipt(store: Store, uid: string, receipt: ActionReceipt, eventName: string, extra: Record<string, unknown>, conversationId: string | undefined): Promise<void> {
-  try {
     await store.createDocument('users/' + uid + '/events', {
       eventName,
       data: {
@@ -396,10 +394,11 @@ async function writeReceipt(store: Store, uid: string, receipt: ActionReceipt, e
         conversationId: conversationId || null,
       },
       createdAt: receipt.at,
-    });
-  } catch (error) {
-    console.warn('Receipt write failed:', error);
-  }
+    }, receiptId(conversationId, receipt.callId));
+}
+
+function receiptId(conversationId: string | undefined, callId: string): string {
+  return "tool-" + createHash("sha256").update(`${conversationId || ""}:${callId}`).digest("hex");
 }
 
 // ---- Entry point --------------------------------------------------------------
@@ -412,7 +411,7 @@ export class ToolExecutor {
 
   constructor(context: ExecutorContext) {
     this.context = context;
-    this.store = new FirestoreRestClient({ projectId: context.projectId, idToken: context.idToken, fetchImpl: context.fetchImpl });
+    this.store = context.store ?? new FirestoreRestClient(context.uid);
   }
 
   private now(): number {
@@ -426,6 +425,24 @@ export class ToolExecutor {
   }
 
   async execute(call: ToolCallRequest): Promise<ToolExecutionResult> {
+    const definition = TOOL_INDEX[call.name];
+    if (!definition || !cleanToolArgs(call.name, call.arguments).ok) return this.executeOnce(call);
+    return this.store.transaction(async store => {
+      const path = `users/${this.context.uid}/events/${receiptId(this.context.conversationId, call.callId)}`;
+      const previous = await store.getDocument(path);
+      if (previous?.data.executionResult) return previous.data.executionResult as unknown as ToolExecutionResult;
+      const executor = new ToolExecutor({ ...this.context, store });
+      executor.settings = this.settings;
+      executor.executedToday = this.executedToday;
+      const result = await executor.executeOnce(call);
+      if (result.receipt) await store.patchDocument(path, { executionResult: result });
+      this.settings = executor.settings;
+      this.executedToday = executor.executedToday;
+      return result;
+    });
+  }
+
+  private async executeOnce(call: ToolCallRequest): Promise<ToolExecutionResult> {
     const { uid, conversationId, timeZone } = this.context;
     const definition = TOOL_INDEX[call.name];
     const at = this.now();

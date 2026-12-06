@@ -1,12 +1,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, type AppUser as User } from '../lib/backend';
 import AdvancedConversationalChat from './AdvancedConversationalChat';
 import MaterialEstimator from './MaterialEstimator';
 import Progressiveonboarding from './Progressiveonboarding';
 import AuthForm from './AuthForm';
 import { businessProfileManager } from '../lib/businessProfile';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { getUserProfile } from '../lib/profile';
 import { AIQuoteBuilder } from './AIQuoteBuilder';
 import { AINoteEditor } from './AINoteEditor';
@@ -24,7 +24,7 @@ import ProjectsCenter from './ProjectsCenter';
 import GlobalRadarScanner from './GlobalRadarScanner';
 import RadarCenter from './RadarCenter';
 import ConnectionsHub from './ConnectionsHub';
-import type { OpenLoop } from '../lib/firebaseBackend';
+import type { OpenLoop } from '../lib/backend';
 
 type ViewType =
   | 'home'
@@ -57,6 +57,7 @@ type ViewType =
   { id: 'chat', label: 'Chat', icon: '✦' },
   { id: 'memory', label: 'Memory', icon: '◉' },
   { id: 'tasks', label: 'Tasks', icon: '✓' },
+  { id: 'receipts', label: 'Action Ledger', icon: '≡' },
 ];
 
 const WORKSPACE_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
@@ -98,6 +99,12 @@ export const App: React.FC = () => {
   const [businessType, setBusinessType] = useState('business');
   const [businessName, setBusinessName] = useState('My Workspace');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  useEffect(() => {
+    const failed = (event: Event) => setSyncError(String((event as CustomEvent).detail || "Workspace refresh failed.").slice(0, 240));
+    window.addEventListener("life-workspace-read-error", failed);
+    return () => window.removeEventListener("life-workspace-read-error", failed);
+  }, []);
   useEffect(() => {
     if (!sidebarOpen) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -131,7 +138,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      // A valid Firebase user profile completes onboarding even when the
+      // A valid account profile completes onboarding even when the
       // optional workspace draft has never been created.
       if (window.location.pathname === '/onboarding') window.history.replaceState(null, '', '/');
       setBusinessType(userPreferences.mode === 'everyday' ? 'personal' : userPreferences.mode);
@@ -199,6 +206,7 @@ export const App: React.FC = () => {
         const current = ++generation;
         if (!active) return;
         setCurrentUser(user);
+        setSyncError("");
         setRadarCount(null);
         setSidebarOpen(false);
         setBusinessName('My Workspace');
@@ -400,7 +408,7 @@ export const App: React.FC = () => {
   }
 
   // Never derive a workspace identity from a caller-supplied or shared ID.
-  // Firebase Auth is the only source of the active user's namespace.
+  // Verified managed sign-in is the source of the active user's namespace.
   const effectiveUserId = firebaseBackend.getCurrentUser()?.uid;
   if (!effectiveUserId) {
     return <div className="loading"><p>Checking your account...</p></div>;
@@ -524,9 +532,18 @@ export const App: React.FC = () => {
             <div className="topbar-title">{activeLabel}</div>
             <div className="topbar-subtitle">{businessName}</div>
           </div>
-          <div className="beta-pill"><span /> Release candidate</div>
+          <div className="beta-pill"><span /> {effectiveUserId.startsWith("test_") ? "Fictional test workspace" : "Release candidate"}</div>
         </header>
 
+        {syncError && <div role="alert" style={{ padding: "10px 20px", background: "#3d3324", color: "#fbefd2", fontSize: 13 }}>
+          {syncError} Your saved data has not been cleared.{" "}
+          <button type="button" style={{ color: "#fff", background: "transparent", border: "1px solid #b19b76", borderRadius: 6, padding: "5px 10px" }}
+            onClick={() => {
+              void Promise.all([firebaseBackend.getConversations(), firebaseBackend.getOpenLoops(), firebaseBackend.getContinuityState()])
+                .then(() => { setSyncError(""); window.dispatchEvent(new CustomEvent("life-workspace-changed", { detail: {} })); })
+                .catch(error => setSyncError(error instanceof Error ? error.message : "Workspace is still unavailable."));
+            }}>Retry connection</button>
+        </div>}
         <section className="content" key={effectiveUserId}>
           {currentView === 'home' && (
             <LifeAssistantHome

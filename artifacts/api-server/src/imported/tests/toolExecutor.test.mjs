@@ -1,69 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ToolExecutor } from '../lib/tools/executor.ts';
-import { encodeFields } from '../lib/tools/firestoreRest.ts';
+import { memoryDocumentStore } from "./memoryDocumentStore.mjs";
 
 // ---- Fake Firestore REST backend -------------------------------------------------
 // Stores documents in memory and answers the subset of the REST API the client uses.
 
-function fakeFirestore(initial = {}) {
-  const docs = new Map(Object.entries(initial)); // path -> plain object
-  let counter = 0;
-  const calls = [];
-
-  const fetchImpl = async (url, init = {}) => {
-    const method = init.method || 'GET';
-    const parsed = new URL(url);
-    const path = decodeURIComponent(parsed.pathname.split('/documents/')[1] || '');
-    const body = init.body ? JSON.parse(init.body) : null;
-    calls.push({ method, path, body });
-    assert.equal(init.headers.Authorization, 'Bearer test-token');
-
-    if (path.endsWith(':runQuery')) {
-      const parent = path.replace(':runQuery', '');
-      const query = body.structuredQuery;
-      const collectionId = query.from[0].collectionId;
-      const filters = query.where ? (query.where.compositeFilter ? query.where.compositeFilter.filters : [query.where]) : [];
-      const results = [...docs.entries()]
-        .filter(([docPath]) => docPath.startsWith(parent + '/' + collectionId + '/') && docPath.split('/').length === parent.split('/').length + 2)
-        .filter(([, data]) => filters.every((filter) => {
-          const field = filter.fieldFilter.field.fieldPath;
-          const expected = decode(filter.fieldFilter.value);
-          const actual = data[field];
-          if (filter.fieldFilter.op === 'EQUAL') return actual === expected;
-          if (filter.fieldFilter.op === 'GREATER_THAN_OR_EQUAL') return actual >= expected;
-          if (filter.fieldFilter.op === 'LESS_THAN') return actual < expected;
-          return false;
-        }))
-        .slice(0, query.limit || 50)
-        .map(([docPath, data]) => ({ document: { name: 'projects/p/databases/(default)/documents/' + docPath, fields: encodeFields(data) } }));
-      return jsonResponse(results);
-    }
-
-    if (method === 'GET') {
-      const data = docs.get(path);
-      if (!data) return new Response('not found', { status: 404 });
-      return jsonResponse({ name: 'projects/p/databases/(default)/documents/' + path, fields: encodeFields(data) });
-    }
-
-    if (method === 'POST') {
-      counter += 1;
-      const id = 'doc' + counter;
-      docs.set(path + '/' + id, decodeFieldsPlain(body.fields));
-      return jsonResponse({ name: 'projects/p/databases/(default)/documents/' + path + '/' + id, fields: body.fields });
-    }
-
-    if (method === 'PATCH') {
-      const existing = docs.get(path) || {};
-      docs.set(path, { ...existing, ...decodeFieldsPlain(body.fields) });
-      return jsonResponse({ name: 'projects/p/databases/(default)/documents/' + path, fields: body.fields });
-    }
-
-    return new Response('unsupported', { status: 500 });
-  };
-
-  return { fetchImpl, docs, calls };
-}
+const fakeFirestore = memoryDocumentStore;
 
 function jsonResponse(value) {
   return new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -89,12 +32,10 @@ const NOW = Date.parse('2026-11-03T17:00:00Z'); // noon in New York
 function makeExecutor(store, extra = {}) {
   return new ToolExecutor({
     uid: 'u1',
-    idToken: 'test-token',
-    projectId: 'p',
+    store,
     timeZone: 'America/New_York',
     conversationId: 'conv1',
     now: () => NOW,
-    fetchImpl: store.fetchImpl,
     ...extra,
   });
 }

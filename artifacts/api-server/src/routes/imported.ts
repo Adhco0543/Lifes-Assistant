@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { Readable } from "node:stream";
+import { bindRequestSession, getExpressUser } from "../lib/request-session";
 import * as chat from "../imported/app/api/chat/route";
 import * as radar from "../imported/app/api/life-radar/route";
 import * as cron from "../imported/app/api/cron/life-radar/route";
@@ -9,7 +10,6 @@ import * as transcribe from "../imported/app/api/transcribe/route";
 import * as integrations from "../imported/app/api/integrations/status/route";
 import * as googleStart from "../imported/app/api/integrations/google/start/route";
 import * as googleCallback from "../imported/app/api/integrations/google/callback/route";
-import * as googleFirebase from "../imported/app/api/integrations/google/firebase/route";
 import * as googleRevoke from "../imported/app/api/integrations/google/revoke/route";
 import * as googleTest from "../imported/app/api/integrations/google/test/route";
 import * as githubStart from "../imported/app/api/integrations/github/start/route";
@@ -30,7 +30,6 @@ const endpoints: Record<string, Endpoint> = {
   "/integrations/status": integrations,
   "/integrations/google/start": googleStart,
   "/integrations/google/callback": googleCallback,
-  "/integrations/google/firebase": googleFirebase,
   "/integrations/google/revoke": googleRevoke,
   "/integrations/google/test": googleTest,
   "/integrations/github/start": githubStart,
@@ -57,12 +56,14 @@ router.use(async (req, res, next): Promise<void> => {
   }
   const protocol = req.get("x-forwarded-proto")?.split(",")[0] || req.protocol;
   const host = req.get("x-forwarded-host") || req.get("host");
-  const body = ["GET", "HEAD"].includes(req.method) ? undefined : req.body;
+  const body = ["GET", "HEAD"].includes(req.method) ? undefined
+    : Buffer.isBuffer(req.body) ? req.body : req.body ? Buffer.from(JSON.stringify(req.body)) : undefined;
   const request = new Request(`${protocol}://${host}${req.originalUrl}`, {
     method: req.method,
     headers,
-    ...(body?.length ? { body } : {}),
+    ...(body?.length ? { body: new Uint8Array(body) } : {}),
   });
+  bindRequestSession(request, getExpressUser(req));
   try {
     const response = await handler(request);
     res.status(response.status);

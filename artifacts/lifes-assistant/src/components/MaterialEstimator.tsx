@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAppIntegration, useResponsive } from '../lib/hooks';
 import { businessProfileManager, BusinessProfile } from '../lib/businessProfile';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { RichMedia } from './Richmedia';
 
 interface MaterialEstimatorProps {

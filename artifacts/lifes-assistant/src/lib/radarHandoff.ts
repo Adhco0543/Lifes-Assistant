@@ -1,4 +1,4 @@
-import { firebaseBackend, type OpenLoop } from './firebaseBackend';
+import { firebaseBackend, type OpenLoop } from './backend';
 import { queueAssistantPrompt } from './assistantPrompt';
 import { suggestedRadarView } from './lifePreferences';
 

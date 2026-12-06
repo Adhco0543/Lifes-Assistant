@@ -129,6 +129,7 @@ export async function GET(request: Request) {
     return popupResponse(origin, {
       type: 'life-assistant-github-oauth',
       ok: true,
+      accountUserId: state.uid,
       provider: 'github',
       login: profile.login || '',
       name: profile.name || '',

@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { buildWorkspaceBrief } from '../lib/focusBrief';
 
 type RecordLike = Record<string, unknown>;
@@ -53,13 +53,12 @@ export default function FocusBrief() {
       }
 
       setStatus('Building your focus brief…');
-      const token = await user.getIdToken();
+      const token = user.uid;
 
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({
           message:

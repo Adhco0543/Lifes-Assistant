@@ -1,4 +1,4 @@
-import type { OpenLoop } from './firebaseBackend';
+import type { OpenLoop } from './workspaceTypes';
 
 type RadarLoopWrite = Omit<OpenLoop, 'id' | 'createdAt' | 'updatedAt'>;
 
@@ -110,7 +110,8 @@ export async function syncWorkspaceRadar(
   backend?: WorkspaceRadarStore,
   timeZone?: string
 ): Promise<number> {
-  const storage = backend || (await import('./firebaseBackend')).firebaseBackend;
+  if (!backend) throw new Error("A user-scoped Radar store is required.");
+  const storage = backend;
   const now = Date.now();
   const todayKey = localDateKey(new Date(now), timeZone);
   const [year, month, day] = todayKey.split('-').map(Number);

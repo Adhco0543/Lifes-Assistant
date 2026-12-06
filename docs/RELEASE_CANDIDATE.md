@@ -1,89 +1,117 @@
-# Life's Assistant — review candidate
+# Life's Assistant — Replit migration review candidate
 
-Verified locally on 2026-11-28. This is an improvement of the imported application, not a replacement application or a production release.
+Verified in the development workspace on **2026-12-06**. No publishing, old Firebase access, live customer-data changes or external email sends were performed.
 
 ## Review safely
 
-Start the existing managed web and API workflows, then open Preview:
+- Open `/demo` for the original fictional interactive demo. The smoke test confirmed **zero API requests** from this route.
+- Open `/` or `/sign-in`. The managed dark Clerk widget renders email sign-in and Google. The unsubmitted signup widget renders a password field and fits a 390-pixel viewport.
+- Choose **Open isolated test workspace** for a reserved fictional development identity, then complete onboarding. This is not a real Clerk signup. Real AI usage applies; do not enter private information.
+- The development entry is absent from production assets. Server test sessions require explicit opt-in, `NODE_ENV=development`, no `REPLIT_DEPLOYMENT`, a reserved `test_` identity and a signed HTTP-only cookie.
 
-- `/demo`: public, isolated, fictional sample workspace. Draft edits, copy, mark-done, undo and mode examples do not access Firebase or send anything. These interactions are not evidence that a live integration works.
-- `/`: original Firebase sign-in/signup/reset flow. Missing configuration is shown explicitly, with a link to the demo. No authentication bypass was added.
-- `/dashboard` and `/onboarding`: retained protected entry points.
-
-Do not point automated checks at production Firebase. No production deployment, external email, live-data mutation, provider connection, or paid-service commitment was performed for this work.
+**Data boundary:** this is an approved provider migration, not a copy of the old cloud database. Existing Firebase accounts, history and documents were not read or imported. The old project remains untouched; new Clerk identities have new PostgreSQL workspaces.
 
 ## What changed
 
-- Incorporated the behavior inspected in GitHub draft PR 23: home Radar has distinct loading, ready and error states; counts use a dash until known; an older successful or failed refresh cannot overwrite a newer response.
-- Applied honest loading/error/retry states to the attention center and compact Radar. A failed read is not presented as an empty list. Background scan failure is reported rather than leaving the scan button spinning.
-- Radar retains the existing evidence/source context, snooze, resolution, archive/restore and tool handoffs. “Make task” now uses a deterministic task ID and an atomic Firestore transaction for the task, audit event and loop resolution, avoiding duplicate tasks on retries.
-- Firebase auth-state observation handles cross-tab sign-out and account changes. Profile results from a previous owner are ignored and user-scoped view state is remounted on identity changes. User-data access no longer falls back to a shared `local-user` identity.
-- Browser handoff drafts for quotes, tasks and email are now owner-scoped. Unidentified, unscoped legacy browser handoffs are retained but are not automatically assigned to the next person signing in. Existing cloud drafts and saved records are unchanged.
-- Fast-capture handoffs have an in-memory, owner-scoped fallback when browser storage is blocked. Existing voice capture still requires explicit permission, an editable transcript review and “Use this text.” Copying a transcript handles clipboard failure without claiming success.
-- Daily Focus Brief can produce a useful, read-only summary from actual saved records and Radar evidence without AI. AI refinement remains an explicit optional request; it does not represent local fallback text as a working AI service.
-- Memory controls can pause saved memory for new chats without deleting it. Forgetting requires confirmation, failed reads are not called empty, and a failed audit-event write does not make a successfully saved memory appear unsaved.
-- External tool actions always wait for approval, including when older saved autonomy settings say auto-send or trust a recipient. Existing preferences are retained, with the protection explained in the settings UI.
-- Email sends receive a verified-owner/content-scoped provider idempotency key. Identical approved content is deduplicated by Resend for its 24-hour retention window, including after reload/retry. **This also suppresses an intentional identical re-send within that window.** Delivery success is distinguished from a subsequent workspace-history failure. Email readiness checks now authenticate correctly.
-- Improved the original dark shell and sign-in contrast, visible keyboard focus, touch targets, narrow-screen layout, password visibility, reduced motion, mobile drawer keyboard containment/Escape/focus restoration, and hidden-drawer focus behavior.
-- Corrected scoped styling on public demo links. Quotes, projects, notes, tasks, people, search, email drafts, existing integrations and the Action Ledger remain in the existing application. No data or Git history was deleted.
-- Repaired full-workspace type checking for the imported native Web API handlers, added a lint gate and frontend regression tests, and updated Firebase dependencies. Targeted compatible dependency overrides address the active gRPC and selector-parser advisories.
+### Sign-in and session handling
+
+- Replaced Firebase authentication and Google identity lookup with Replit-managed Clerk and verified server sessions.
+- Browser requests use same-origin cookies, not Firebase bearer tokens. Body/header user IDs cannot select an owner.
+- Identity changes gate/remount private UI; generation guards reject stale reads. Clerk handles its own session changes; fictional test sign-out also clears another tab immediately.
+- All data/AI APIs are protected centrally. Public exceptions are health, managed auth transport and nonce-validated OAuth callbacks. The guarded dev login and secret-authenticated cron are explicit special cases.
+- Preserved the dark sign-in wording and `/demo` link. Google is visible; Apple is not enabled in the current Auth configuration. The widget will expose configured providers rather than simulated buttons.
+
+### Persistence and preserved features
+
+- Added the owner-scoped Drizzle `user_documents` table with JSONB data, versions, timestamps, collection/order/kind indexes and a 512 KiB document cap.
+- Added a Firestore-shaped server store, relative-collection allowlist, value/depth limits, pagination and optimistic concurrency.
+- The root profile uses the same document store. Message/conversation updates and Radar task/receipt/resolution writes remain atomic.
+- Browser `lib/backend` keeps all 33 backend methods currently referenced by the existing UI. Its legacy `firebaseBackend` identifier is a compatibility alias only.
+- Replaced listeners with fetch/refresh on writes, workspace events and focus, plus visible-tab polling about every 20 seconds. Failures throw instead of becoming false empty lists.
+- Preserved conversations, tasks, quotes, notes, projects, people, search, email drafts, capture/transcript review, memory controls, Focus Brief and Radar snooze/resolution.
+- Kept the home Radar reliability behavior from the earlier draft-PR review: unknown/error counts are not zero/all-clear, and stale success/failure responses cannot win.
+- Added direct Action Ledger navigation. Existing theme/scoped styles remain.
+- Removed active Firebase SDK packages, Firebase configuration/rules, service-account code and Firebase environment requirements.
+
+### AI, Radar and optional connections
+
+- All runtime AI uses Replit AI Integrations. Primary `gpt-6.2-astra`, fallback `gpt-5.4-mini`; optional model overrides remain. No separate `OPENAI_API_KEY` is required.
+- Preserved the Responses tool loop, autonomy policy and durable receipts. A Chat Completions/tools compatibility path remains if Responses rejects tools.
+- Added durable owner-scoped chat claims and deterministic tool receipts/transactions to prevent duplicate retry actions.
+- AI errors use plain temporary-unavailability/retry wording. They do not ask users to fix an external AI account.
+- Transcription uses the managed integration; WebM normalization uses local ffmpeg before transcription.
+- Daily Radar enumerates PostgreSQL users, needs no Google service account, and runs at most once per local day on app open. Cron still requires `CRON_SECRET`; no sweep sends anything.
+- Google/GitHub OAuth and Resend code remain optional. Encrypted connection bundles now persist in account-scoped PostgreSQL drafts; connection callbacks are owner-bound. Missing OAuth configuration is shown as not set up.
+- External actions remain approval-first even with legacy auto-send settings. Email retains verified-owner/content-scoped provider retry keys; identical intentional re-sends are also suppressed during Resend's 24-hour key-retention window.
 
 ## Actual verification results
 
-| Check | Result |
+| Check | Actual result |
 | --- | --- |
-| Baseline original backend tests | 67 passed before changes |
-| Baseline full typecheck | Failed in imported backend typing; repaired |
-| `pnpm run build` | Passed: full workspace typecheck, frontend production build, API production build and sandbox build |
-| `pnpm test` | Passed: **68 backend + 15 frontend = 83 tests**, zero failures |
-| `pnpm lint` | Passed error gate: **0 errors, 38 warnings** |
-| `pnpm test:app` | Passed against the running proxied preview |
-| `git diff --check` | Passed |
-| Desktop review | Public demo at 1365 × 960 and smoke flow at 1280 × 900; inspected |
-| Mobile review | Public demo at 390 × 844 and sign-in at 390 × 844; inspected; no horizontal overflow in demo smoke test |
-| Browser runtime | No uncaught page errors in smoke checks; expected missing-Firebase warning at sign-in |
+| Development Drizzle schema push | Passed; table/index changes applied only to the workspace database |
+| OpenAPI client/Zod generation | Passed, including generated-library typecheck |
+| `pnpm run typecheck` | Passed across all packages |
+| `pnpm lint` | Passed error gate; separate report: **0 errors, 47 warnings** |
+| `pnpm test` | **83 backend/contract + 15 frontend = 98 passed**, 0 failed, 0 skipped |
+| Frontend production build | Passed: `PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build` |
+| API production build | Passed: `NODE_ENV=production pnpm --filter @workspace/api-server run build` |
+| `pnpm test:app` | Passed complete workspace browser smoke with real AI and fictional identities |
+| Production frontend test entry | Confirmed absent from built assets |
+| Managed sign-in/signup UI | Rendered without submitting an account; email/Google and signup password field observed |
+| Desktop/mobile inspection | Demo, managed auth and signed-in Tasks; signed-in Ledger also inspected |
 
-Backend tests include approval-first enforcement even with legacy auto-send, owner-scoped email retry keys, malformed-send rejection, tool contracts, scheduling idempotence, OAuth/revocation behavior and existing parsing contracts. Provider calls in automated tests are mocked; no email is sent.
+New database/HTTP tests prove unsigned rejection, forged-owner rejection, A/B document isolation, a single optimistic-concurrency winner, message deduplication and rollback, atomic Radar task/receipt/resolution and rollback, idempotent tool receipts, in-flight chat exclusion, cached chat replay/reclaim, cross-origin rejection, server-owned chat claims, document-size enforcement and production-disabled test auth.
 
-Frontend tests cover home loading/failure/all-clear transitions, stale success and failure races, Radar retry, workspace-only focus briefs, snoozed/resolved exclusion, memory failure and pause, explicit transcript editing, owner-scoped handoffs, all three mode configurations, and fast capture with blocked storage.
+The existing frontend tests retain loading/error/all-clear and stale-response races, Radar retry, evidence-backed local Focus Brief, snoozed/resolved exclusion, memory errors/pause, explicit transcript editing, owner-scoped handoffs, all three modes and blocked-storage capture.
 
-Running-app smoke checks cover API authentication failures, safe callback origins, health, fictional demo draft editing/cancel, completion/undo, everyday/business demo switching, mobile overflow, 404 and the `/test` sign-in redirect. These are **not** credentialed end-to-end tests of private user records.
+### Real AI checks — not mocked
 
-Reproducible checks:
+1. Responses API, `gpt-6.2-astra`: forced `record_probe` function call returned valid `ok: true` arguments.
+2. Responses image input, `gpt-6.2-astra`: correctly identified a generated red image.
+3. `gpt-4o-mini-transcribe`: transcribed the generated fictional sample as **“The assistant test is ready.”**
+4. Browser smoke: completed fresh mixed-mode onboarding; received a real chat reply; asked the assistant to create a task through its tool; observed the task in Tasks and its receipt in Action Ledger; reloaded the conversation; signed out and observed both tabs clear and protected reads return 401.
+
+The browser smoke asserts no uncaught page errors. Expected unsigned-session 401s and Clerk's development-key notice are not authentication failures.
+
+## Remaining configuration and unverified behavior
+
+**Core workspace services are provisioned.** No additional owner-supplied secret is needed for the tested fictional session + PostgreSQL + real AI flow.
+
+- **Real Clerk accounts:** no actual signup, verification email, password reset, Google authorization or Apple authorization was submitted. Email/password form rendering was checked; real delivery/session lifecycle still needs account-based QA. Apple currently needs enabling/configuration in Replit's Auth pane. Development and Production Clerk user stores are separate.
+- **Old Firebase history:** intentionally not imported. Bringing it into the new workspace would require separate explicit approval and a controlled export/import plan.
+- **Optional Google/GitHub:** configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `INTEGRATION_STATE_SECRET`, `INTEGRATION_TOKEN_SECRET` as applicable. Authorization, refresh, revoke, scopes and real account reads remain unverified. Register the actual callback origin; `NEXT_PUBLIC_APP_URL` is optional.
+- **Email:** optional `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED`, `RESEND_DOMAIN_ID` and a verified domain are needed. No email was sent; real delivery and provider-side deduplication remain unverified.
+- **Scheduling:** optional `CRON_SECRET` is needed for unattended cron authorization. App-open sweeps were exercised by the smoke; no production scheduler or autoscale timer reliability was tested.
+- **Voice/images:** real SDK image/transcription calls passed. Physical microphone permissions, mobile recording and the complete recorded-WebM upload/conversion flow were not exercised.
+- **Fallbacks:** the smaller model and Chat Completions compatibility path were not forced through a live provider failure.
+- **Retained tools:** their contracts/tests and backend method coverage pass; every quote/project/note/person/search/email editing path was not separately exercised in a real browser.
+- **Production:** no published app, production database, production schema migration, live auth tenant or production domain was touched or verified.
+- **Performance:** current main frontend chunk is about **805.86 kB / 207.76 kB gzip**, excluding separately loaded managed-auth resources. Chunk-size warnings remain; slow-mobile-network performance was not measured.
+- **Lint/toolchain:** 47 warning-level findings remain, mainly inherited unused variables and hook dependencies. Vite's sandbox config warning and expected development-auth/browser notices do not fail the checked app.
+
+## Security review boundary and historical findings
+
+Current tests verify application-level owner isolation, verified sessions, nonce/owner checks, optimistic writes, atomicity, retry safety and approval-first policy. This is not an independent penetration test or a fresh comprehensive dependency/privacy scan.
+
+The previous review recorded **4 critical, 39 high, 35 moderate and 4 low** dependency findings in the unused `.migration-backup` archive, plus two medium static findings concerning archived setup material and allowlisted OAuth nonce-cookie forwarding. These historical findings were not rescanned or hidden. The archive is excluded from the running/deployed application; do not reuse it without review. No archived setup value was used.
+
+The native-handler adapter still allowlists OAuth nonce cookies; browser identity is verified before binding the native Request. SQL is private to the server and owner-bound. Public SQL/RLS policies were not introduced.
+
+Runtime checks also caught and fixed a Zod bundling initialization problem and an old Vite optimized React cache. Zod is now a direct externalized API runtime dependency; the installed React/React DOM versions match.
+
+## Reproduce and evidence
+
+Use the managed web/API workflows, not duplicate servers. Then run:
 
 ```sh
+pnpm run typecheck
 pnpm lint
 pnpm test
-pnpm run typecheck
-PORT=24387 BASE_PATH=/ pnpm run build
+PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build
+NODE_ENV=production pnpm --filter @workspace/api-server run build
 pnpm test:app
 ```
 
-The build environment above matches the current managed frontend artifact. Use managed workflows for normal preview startup; do not create duplicate servers. Browser smoke needs installed Chromium or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
+The last command consumes real AI usage and creates clearly named fictional test records. It requires Chromium or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Do not target a published app or enter private information in the test workspace.
 
-Local evidence is retained under the ignored `generated-artifacts/` directory: release build/test/browser logs, `rc-lint.json`, desktop/mobile demo screenshots and the mobile sign-in screenshot. Generated evidence is excluded from Git and publishing.
-
-## Security review and limits
-
-- Active `pnpm-lock.yaml`: the dependency scanner reported **zero remaining findings** after the direct dependency updates and compatible transitive overrides. This is a scanner result, not a security certification.
-- The preserved, unused `.migration-backup` dependency archive still produces **4 critical, 39 high, 35 moderate and 4 low** findings. It is excluded from deployment and not imported by the running app. It was not deleted or rewritten to hide findings.
-- Static analysis still reports two medium items: an inherited Google-key-like string in the archived setup script, and cookie forwarding in the native-handler adapter. The archived value was not restored, printed, or used. Review/restrict/rotate it with the project owner as appropriate before reusing any archived setup.
-- The adapter cookie warning was reviewed: forwarding is now allowlisted to the two OAuth nonce cookie names. Those handlers generate random nonces; Firebase bearer tokens, not these nonce cookies, authenticate the API. The scanner warning remains and should stay visible for review.
-- Privacy scan reported no findings.
-- Firebase request identity comes from verified Firebase lookup, not a client-provided UID. Firestore paths remain owner-scoped. A proposed owner-only `firestore.rules` and `firebase.json` are included for review, but **no rules were deployed** and the actual project's deployed rules were not inspected or emulator-tested.
-- Root lint currently reports inherited unused-variable and React dependency-array warnings. The lint command gates errors and does not claim those 38 warnings are resolved.
-
-## Missing configuration and unverified behavior
-
-The available environment does not contain usable Firebase, AI, email or OAuth credentials. The preview is therefore **reviewable, not certified production-ready**.
-
-1. **Firebase sign-in/data:** restore matching browser `VITE_FIREBASE_*` and server `NEXT_PUBLIC_FIREBASE_*` settings from the existing project's configuration through workspace configuration/secrets. The required browser keys are API key, auth domain, project ID and app ID; storage bucket/messaging sender settings are also listed in `artifacts/lifes-assistant/.env.example`. Never place private credentials in `VITE_` variables. Preserve the existing production identity and data provider; do not migrate it to a new backend.
-2. **Credentialed QA must be isolated:** use a designated test Firebase project or emulator with fictional users, not live customer data. Real signup/reset, persistent sessions, cross-tab sign-out, cross-account isolation, onboarding save/resume, CRUD/search across all retained tools and real transaction/rules behavior are not verified here. Private signed-in screens were exercised through mocked component logic, not rendered in an authenticated browser session.
-3. **AI/voice:** `OPENAI_API_KEY`, model access and actual transcription/provider behavior remain unverified. Microphone permission, device recording and successful live transcription were not exercised. Typed capture and editable transcript behavior are retained.
-4. **Email:** sending requires `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DOMAIN_VERIFIED=true`, and a verified sending domain. Configure `RESEND_DOMAIN_ID` for the readiness check. Test only to an explicitly approved staging recipient with separate approval. Successful provider delivery, provider-side deduplication and subsequent live ledger persistence were not exercised.
-5. **Google/GitHub:** existing routes remain, but OAuth client credentials, correct preview callback origin, provider scopes, `INTEGRATION_STATE_SECRET` and `INTEGRATION_TOKEN_SECRET` must be configured. Authorization, refresh, revocation, reconnect and real account reads remain unverified. Nothing was shown as connected to compensate for absent credentials.
-6. **Scheduled Radar:** `CRON_SECRET`, any required service-account configuration and the scheduler require an isolated test. No production schedule or credentials were changed. Radar describes saved workspace evidence, not continuous monitoring of unconnected email/calendar/bank feeds.
-7. **Performance:** the main frontend bundle is still approximately 1.27 MB minified / 349 KB gzip. The production build succeeds but warns about chunk size and an ineffective dynamic import. Test on slow mobile networks; deliberate screen-level code splitting is a useful follow-on.
-8. **Toolchain warnings:** the inherited TypeScript test loader uses Node's experimental-loader interface; Vite reports native-config-loader compatibility notices. These warnings do not fail the checks.
-
-Before any later production release: complete isolated credentialed QA and deployed-rule review, resolve or explicitly accept the documented security/performance findings, then obtain separate publishing approval. This handoff does not authorize publishing.
+Logs, lint JSON, fictional audio and desktop/mobile screenshots are retained in ignored `generated-artifacts/`. They are not committed or deployed. The review branch is **`replit-main`**; publishing still requires separate approval.

@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { TRANSCRIPTION_AUDIO_FIELD, transcriptionFileName } from '../lib/transcriptionContracts';
 
 type CaptureStatus = 'idle' | 'starting' | 'recording' | 'transcribing' | 'review';
@@ -134,13 +134,13 @@ export default function HoldToTalk({ onUseTranscript }: { onUseTranscript: (text
     try {
       const formData = new FormData();
       formData.append(TRANSCRIPTION_AUDIO_FIELD, blob, transcriptionFileName(blob.type));
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Sign in before transcribing audio.');
       const response = await fetch('/api/transcribe', {
         method: 'POST',
         body: formData,
         signal: controller.signal,
-        headers: { Authorization: ['Bear', 'er ', token].join('') },
+        credentials: "same-origin",
       });
       const result = await response.json().catch(() => null) as { text?: unknown; error?: unknown } | null;
       if (!response.ok || typeof result?.text !== 'string' || !result.text.trim()) {

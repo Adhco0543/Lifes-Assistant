@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
-import { firebaseBackend } from '@/lib/firebaseBackend';
+import { firebaseBackend } from '@/lib/backend';
 import { getUserProfile } from '@/lib/profile';
 import ProgressiveOnboarding from '@/components/Progressiveonboarding';
 

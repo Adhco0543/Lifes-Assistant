@@ -1,4 +1,4 @@
-import type { ChatMessage } from './firebaseBackend';
+import type { ChatMessage } from './backend';
 
 const MAX_CURRENT_CONTEXT_CHARS = 12000;
 const MAX_CONTEXT_MESSAGE_CHARS = 3200;

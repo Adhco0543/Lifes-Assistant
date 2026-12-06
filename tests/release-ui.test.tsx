@@ -19,7 +19,7 @@ const backend = vi.hoisted(() => ({
   saveBusinessRecord: vi.fn(), deleteBusinessRecord: vi.fn(), trackEvent: vi.fn(),
   resolveOpenLoop: vi.fn(), snoozeOpenLoop: vi.fn(), makeTaskFromOpenLoop: vi.fn(),
 }));
-vi.mock("../artifacts/lifes-assistant/src/lib/firebaseBackend", () => ({ firebaseBackend: backend }));
+vi.mock("../artifacts/lifes-assistant/src/lib/backend", () => ({ firebaseBackend: backend }));
 vi.mock("../artifacts/lifes-assistant/src/components/HoldToTalk", () => ({ default: () => null }));
 vi.mock("../artifacts/lifes-assistant/src/components/LifeRadarPanel", () => ({ default: () => null }));
 

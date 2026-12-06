@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 interface AINoteEditorProps {
   userId: string;
@@ -130,11 +130,11 @@ export const AINoteEditor: React.FC<AINoteEditorProps> = ({ userId }) => {
     setStatus('');
 
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Authentication required');
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message:
             `Turn this into a concise useful note with clear facts and next steps. Do not claim that anyone was notified or contacted. Input: ${instructions}`,

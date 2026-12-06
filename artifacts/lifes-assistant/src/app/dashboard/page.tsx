@@ -1,8 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { onAuthStateChanged } from "firebase/auth";
-import { firebaseBackend } from "@/lib/firebaseBackend";
+import { onAuthStateChanged, firebaseBackend } from "@/lib/backend";
 import EnhancedApp from "@/components/EnhancedApp";
 
 export default function DashboardPage() {

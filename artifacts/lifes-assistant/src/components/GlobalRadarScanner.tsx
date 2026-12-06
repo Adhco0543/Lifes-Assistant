@@ -1,6 +1,6 @@
 
 import { useEffect } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { syncWorkspaceRadar, type WorkspaceRadarStore } from '../lib/workspaceRadar';
 
 interface GlobalRadarScannerProps {

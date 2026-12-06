@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clientNameFromRadarTitle } from '../lib/radarHandoff.ts';
+import { clientNameFromRadarTitle } from '../../../../lifes-assistant/src/lib/radarHandoff.ts';
 
 test('client names are read from Radar titles, including lowercase ones', () => {
   assert.equal(clientNameFromRadarTitle('Finish quote draft for allen hendershot'), 'Allen Hendershot');

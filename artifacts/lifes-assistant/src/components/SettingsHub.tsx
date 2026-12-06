@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import AutonomySettingsPanel from './AutonomySettingsPanel';
 import { normalizeLifePreferences, PRIMARY_SLIPS, ALL_MODE_TOOL_IDS, type LifeMode, type CapturePreference } from '../lib/lifePreferences';
 
@@ -212,10 +212,10 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
                   <strong>Cloud sync: {cloudSync === 'checking' ? 'Checking…' : cloudSync === 'on' ? 'ON' : 'Needs attention'}</strong>
                   <p>
                     {cloudSync === 'on'
-                      ? 'Your signed-in workspace can write to, read from, and clean up Firestore successfully. Saved chats, tasks, notes, projects, people, quotes, estimates, memory, and receipts can follow your account across devices.'
+                      ? 'Your signed-in workspace can write to, read from, and clean up PostgreSQL successfully. Saved chats, tasks, notes, projects, people, quotes, estimates, memory, and receipts can follow your account across devices.'
                       : cloudSync === 'off'
-                        ? 'Firebase is configured, but the live account-scoped Firestore write test did not pass. Check Firestore security rules before relying on cross-device sync.'
-                        : 'Running a live Firestore write/read/delete check for this signed-in account.'}
+                        ? 'The workspace is configured, but the live account-scoped PostgreSQL write test did not pass. Retry before relying on cross-device sync.'
+                        : 'Running a live PostgreSQL write/read/delete check for this signed-in account.'}
                   </p>
                   {cloudCheckedAt && (
                     <small style={{ display: 'block', marginTop: 7, color: '#646464', fontSize: '.61rem' }}>
@@ -225,7 +225,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
                 </div>
                 <div className="truth-card">
                   <strong>Account workspace</strong>
-                  <p>Your sign-in is handled by Firebase Authentication. Allen can create a different account so his chat workspace is not your chat workspace.</p>
+                  <p>Your sign-in is handled by Replit-managed Clerk. Each account has its own private workspace; end users do not need a Replit account.</p>
                 </div>
               </div>
             )}
@@ -283,7 +283,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
             {active === 'privacy' && (
               <div className="section-content">
                 <div className="section-title"><span className="eyebrow">PRIVACY</span><h2>Clear claims, no security theater</h2></div>
-                <div className="truth-card good"><strong>Account-scoped conversations</strong><p>Firestore chat records are stored under the signed-in Firebase user ID in the current backend structure.</p></div>
+                <div className="truth-card good"><strong>Account-scoped conversations</strong><p>Conversations are stored in PostgreSQL and scoped to the verified server session, not an account ID supplied by the browser.</p></div>
                 <div className="truth-card"><strong>Local fallback</strong><p>Browser storage is used only as a fallback for selected features when cloud access is unavailable. Signed-in cloud paths remain the preferred source.</p></div>
                 <div className="truth-card warning"><strong>Not claiming end-to-end encryption</strong><p>The old mock setting was removed because the app should never advertise protection that has not actually been implemented and verified.</p></div>
                 <button className="danger-button" onClick={clearLocal}>Clear local interface preferences</button>

@@ -1,6 +1,6 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 interface TasksViewProps {
   userId: string;
@@ -341,7 +341,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ userId }) => {
           <div>
             <span className="eyebrow">TASK CENTER</span>
             <h1>Keep the next move visible.</h1>
-            <p>Tasks follow your signed-in workspace when Firestore is available, with an explicit local fallback when it is not.</p>
+            <p>Account-scoped PostgreSQL tasks, with clearly marked local copies when offline.</p>
           </div>
           <div className="stats">
             <div><strong>{openCount}</strong><span>Open</span></div>

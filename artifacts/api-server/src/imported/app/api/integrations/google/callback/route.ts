@@ -2,6 +2,7 @@ import { readGoogleOAuthState } from '../../../../../lib/googleOAuthState';
 import { reportIntegrationFailure } from '../../../../../lib/integrationDiagnostics';
 import { assertOauthNonceCookie, clearOauthNonceCookie } from '../../../../../lib/oauthNonceCookie';
 import { sealGoogleTokenBundle } from '../../../../../lib/googleTokenVault';
+import { DocumentStore } from "../../../../../../lib/document-store";
 
 function popupResponse(
   origin: string,
@@ -108,9 +109,15 @@ export async function GET(request: Request) {
       services: state.services,
     });
 
+    await new DocumentStore(state.uid).patchDocument(`users/${state.uid}/drafts/integration-google`, {
+      kind: "integration-google", updatedAt: Date.now(),
+      data: { connected: true, provider: "google", email: profile.email || "", name: profile.name || "",
+        services: state.services, scope: tokens.scope || "", sealedBundle, connectedAt: Date.now(), mode: "server-oauth" },
+    });
     return popupResponse(origin, {
       type: 'life-assistant-google-oauth',
       ok: true,
+      accountUserId: state.uid,
       provider: 'google',
       email: profile.email || '',
       name: profile.name || '',

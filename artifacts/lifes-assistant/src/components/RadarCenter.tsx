@@ -1,7 +1,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { prepareRadarHandoff } from '../lib/radarHandoff';
-import { firebaseBackend, type OpenLoop } from '../lib/firebaseBackend';
+import { firebaseBackend, type OpenLoop } from '../lib/backend';
 import { queueAssistantPrompt } from '../lib/assistantPrompt';
 import { DAY_MS } from '../lib/workspaceRadar';
 import { DEFAULT_LIFE_PREFERENCES, normalizeLifePreferences, scoreRadarItem, explainRadarItem, type LifePreferences } from '../lib/lifePreferences';

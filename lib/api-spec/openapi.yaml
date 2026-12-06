@@ -7,6 +7,8 @@ info:
 servers:
   - url: /api
     description: Base API path
+security:
+  - sessionCookie: []
 tags:
   - name: health
     description: Health operations
@@ -14,6 +16,7 @@ paths:
   /healthz:
     get:
       operationId: healthCheck
+      security: []
       tags: [health]
       summary: Health check
       description: Returns server health status
@@ -24,8 +27,202 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /session:
+    get:
+      operationId: getWorkspaceSession
+      summary: Read the verified server session
+      responses:
+        "200":
+          description: Verified user and development-harness availability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonData"
+        "401":
+          $ref: "#/components/responses/RequestError"
+  /documents:
+    get:
+      operationId: getWorkspaceDocuments
+      summary: Read one document or a bounded page in the session user's collection
+      parameters:
+        - { name: collectionPath, in: query, required: true, schema: { type: string }, description: Allowlisted relative collection; never a user ID }
+        - { name: docId, in: query, schema: { type: string } }
+        - { name: orderBy, in: query, schema: { type: string, default: updatedAt } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200":
+          description: Document or documents and nextOffset; failed reads never return a false empty list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonData"
+        default:
+          $ref: "#/components/responses/RequestError"
+    post:
+      operationId: createWorkspaceDocument
+      summary: Create a session-owned document, rejecting duplicate IDs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentWrite"
+      responses:
+        "201":
+          description: Created document ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentId"
+        default:
+          $ref: "#/components/responses/RequestError"
+    patch:
+      operationId: patchWorkspaceDocument
+      summary: Merge fields with an optional version precondition; conflicts return 409
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentWrite"
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteSuccess"
+        default:
+          $ref: "#/components/responses/RequestError"
+    delete:
+      operationId: deleteWorkspaceDocument
+      summary: Delete a document belonging to the verified session
+      parameters:
+        - { name: collectionPath, in: query, required: true, schema: { type: string } }
+        - { name: docId, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteSuccess"
+        default:
+          $ref: "#/components/responses/RequestError"
+  /documents/query:
+    post:
+      operationId: queryWorkspaceDocuments
+      summary: Query an allowlisted collection with bounded filters, ordering and pagination
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonData"
+      responses:
+        "200":
+          description: Matching session-owned documents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonData"
+        default:
+          $ref: "#/components/responses/RequestError"
+  /workspace/save-message:
+    post:
+      operationId: saveWorkspaceMessage
+      summary: Atomically insert a message and update its conversation, deduplicating message IDs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonData"
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteSuccess"
+        default:
+          $ref: "#/components/responses/RequestError"
+  /workspace/task-from-loop:
+    post:
+      operationId: createWorkspaceTaskFromLoop
+      summary: Atomically create the deterministic task and receipt and resolve the loop
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskFromLoopRequest"
+      responses:
+        "200":
+          description: Existing or newly created task ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentId"
+        default:
+          $ref: "#/components/responses/RequestError"
+  /workspace/open:
+    post:
+      operationId: openWorkspace
+      summary: Ensure the profile exists and run at most one sweep per local day
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenWorkspaceRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteSuccess"
+        default:
+          $ref: "#/components/responses/RequestError"
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __session
+      description: Verified Replit-managed Clerk session; identity is never accepted from a user ID header or body.
+  responses:
+    RequestError:
+      description: Invalid input, missing session, ownership rejection, version conflict or unavailable service
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+            required: [error]
+    WriteSuccess:
+      description: Committed successfully
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ok: { type: boolean }
+            required: [ok]
   schemas:
+    TaskFromLoopRequest:
+      type: object
+      properties:
+        loopId: { type: string }
+      required: [loopId]
+    OpenWorkspaceRequest:
+      type: object
+      properties:
+        timeZone: { type: string }
+    JsonData:
+      type: object
+      additionalProperties: true
+    DocumentId:
+      type: object
+      properties:
+        id: { type: string }
+      required: [id]
+    DocumentWrite:
+      type: object
+      description: Relative paths only. chatRequests is server-owned. Values have length/depth limits and a 512 KiB cap.
+      properties:
+        collectionPath: { type: string }
+        docId: { type: string }
+        version: { type: string, description: Version returned by a previous read; mismatches return 409 }
+        data:
+          $ref: "#/components/schemas/JsonData"
+      required: [collectionPath, data]
     HealthStatus:
       type: object
       properties:

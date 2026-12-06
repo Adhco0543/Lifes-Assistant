@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 interface AIEmailComposerProps {
   userId: string;
@@ -116,11 +116,11 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
 
     const checkStatus = async () => {
       try {
-        const token = await firebaseBackend.getIdToken();
+        const token = firebaseBackend.getCurrentUser()?.uid;
         if (!token) throw new Error('Sign in to check email delivery.');
         const response = await fetch('/api/system-status', {
           cache: 'no-store',
-          headers: { Authorization: 'Bearer ' + token },
+          credentials: "same-origin",
         });
         if (!response.ok) throw new Error('Could not verify email delivery.');
         const data = await response.json();
@@ -159,12 +159,11 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
     setStatus('Sending…');
 
     try {
-      const token = await user.getIdToken();
+      const token = user.uid;
       const response = await fetch('/api/email/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({
           to: recipient.trim(),
@@ -211,11 +210,11 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
     setStatus('');
 
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Authentication required');
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message:
             `Draft an email for me. Recipient: ${recipient}. Subject: ${subject || 'Create a suitable subject'}. Instructions: ${instructions}. Return only the email body, without To/From/Subject labels.`,

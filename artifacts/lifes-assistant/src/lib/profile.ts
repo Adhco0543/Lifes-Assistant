@@ -1,4 +1,4 @@
-import { firebaseBackend } from './firebaseBackend';
+import { firebaseBackend } from './backend';
 import type { StoredLifeProfile } from './lifePreferences';
 
 /** User profile is stored at users/{Firebase Auth uid}.profile. */

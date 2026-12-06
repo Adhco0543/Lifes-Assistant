@@ -7,29 +7,23 @@ export async function GET(request: Request) {
 
   const googleServerOAuthConfigured = Boolean(
     process.env.GOOGLE_CLIENT_ID?.trim() &&
-    process.env.GOOGLE_CLIENT_SECRET?.trim()
-  );
-  const googleFirebaseConfigured = Boolean(
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() &&
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() &&
-    process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim()
+    process.env.GOOGLE_CLIENT_SECRET?.trim() &&
+    process.env.INTEGRATION_STATE_SECRET && process.env.INTEGRATION_TOKEN_SECRET
   );
 
   return NextResponse.json({
     google: {
-      configured: googleServerOAuthConfigured || googleFirebaseConfigured,
-      mode: googleServerOAuthConfigured
-        ? 'server-oauth'
-        : googleFirebaseConfigured
-          ? 'firebase'
-          : 'none',
+      configured: googleServerOAuthConfigured,
+      mode: googleServerOAuthConfigured ? "server-oauth" : "none",
+      setupStatus: googleServerOAuthConfigured ? "ready" : "not set up yet",
       callbackUrl: appUrl + '/api/integrations/google/callback',
       services: ['drive', 'gmail', 'calendar', 'photos'],
     },
     github: {
       configured: Boolean(
         process.env.GITHUB_CLIENT_ID?.trim() &&
-        process.env.GITHUB_CLIENT_SECRET?.trim()
+        process.env.GITHUB_CLIENT_SECRET?.trim() &&
+        process.env.INTEGRATION_STATE_SECRET && process.env.INTEGRATION_TOKEN_SECRET
       ),
       callbackUrl: appUrl + '/api/integrations/github/callback',
       supportsPrivateRepositories: true,

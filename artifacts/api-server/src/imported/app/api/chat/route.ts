@@ -8,6 +8,7 @@ import { toolsForResponsesApi } from "../../../lib/tools/registry";
 import { ToolExecutor, type ActionReceipt } from "../../../lib/tools/executor";
 import { TOOL_INSTRUCTIONS } from "../../../lib/tools/instructions";
 import { FirestoreRestClient, FirestoreRestError } from "../../../lib/tools/firestoreRest";
+import { callAiResponse, primaryModel, fallbackModel, AI_UNAVAILABLE } from "../../../../lib/ai";
 
 const MAX_TOOL_ROUNDS = 4;
 
@@ -38,8 +39,6 @@ const CHAT_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 async function claimChatRequest(
   uid: string,
-  idToken: string,
-  projectId: string,
   requestId: string
 ): Promise<ChatRequestClaim> {
   const createdAt = Number(/^chat-(\d{13})-/.exec(requestId)?.[1]);
@@ -50,7 +49,7 @@ async function claimChatRequest(
   ) {
     return { kind: 'expired' };
   }
-  const store = new FirestoreRestClient({ projectId, idToken });
+  const store = new FirestoreRestClient(uid);
   const userPath = 'users/' + encodeURIComponent(uid);
   const path = userPath + '/chatRequests/' + encodeURIComponent(requestId);
   const cache = { store, path };
@@ -122,8 +121,6 @@ export async function POST(req: Request) {
     if (!requestUser) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
-    const authorizationHeader = req.headers.get("authorization") || "";
-    const idToken = authorizationHeader.startsWith("Bearer ") ? authorizationHeader.slice(7).trim() : "";
 
     const contentLength = Number(req.headers.get('content-length') || 0);
     if (contentLength > 4_000_000) {
@@ -136,11 +133,7 @@ export async function POST(req: Request) {
     const body = validation.body;
     const requestId = typeof body.requestId === 'string' ? body.requestId : '';
     if (requestId) {
-      const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '';
-      if (!projectId || !idToken) {
-        return NextResponse.json({ error: 'Chat request tracking is unavailable.' }, { status: 503 });
-      }
-      const claim = await claimChatRequest(requestUser.uid, idToken, projectId, requestId);
+      const claim = await claimChatRequest(requestUser.uid, requestId);
       if (claim.kind === 'cached') return NextResponse.json(claim.body, { status: claim.status });
       if (claim.kind === 'expired') {
         return NextResponse.json({ error: 'This retry has expired. Check your conversation before starting a new message.' }, { status: 410 });
@@ -217,8 +210,7 @@ export async function POST(req: Request) {
 
     // Tools are opt-in per request so helper calls (quote polish, note cleanup,
     // focus brief) stay pure text. The main chat sends enableTools: true.
-    const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
-    const toolsEnabled = body.enableTools === true && Boolean(projectId) && Boolean(idToken) && !isFreshGithubReview;
+    const toolsEnabled = body.enableTools === true && !isFreshGithubReview;
     const conversationId = typeof body.conversationId === "string" ? body.conversationId.slice(0, 120) : undefined;
 
     const omittedCurrentMessages = memoryEnabled
@@ -302,62 +294,20 @@ export async function POST(req: Request) {
       },
     ];
 
-    const configuredModel = process.env.OPENAI_MODEL || "gpt-6-luna";
+    const configuredModel = primaryModel();
     const directModel = configuredModel.replace(/^openai\//, "");
-    const configuredFallbackModel = process.env.OPENAI_FALLBACK_MODEL || "gpt-5.4-mini";
+    const configuredFallbackModel = fallbackModel();
     const directFallbackModel = configuredFallbackModel.replace(/^openai\//, "");
-    const directModels = [...new Set([directModel, directFallbackModel])];
     const requestBody: Record<string, unknown> = {
       instructions,
       input,
-      max_output_tokens: isFreshGithubReview ? 4000 : 1400,
+      max_output_tokens: 8192,
       ...(toolsEnabled ? { tools: toolsForResponsesApi(), tool_choice: "auto", parallel_tool_calls: true } : {}),
     };
 
-    let directRateLimited = false;
-    let directCreditsExhausted = false;
-    let model = directModel;
-    let provider = "openai-direct";
-
-    const openAIKey = process.env.OPENAI_API_KEY?.trim();
-
-    // Keep the direct OpenAI model fallback without hosted-platform identity.
-    const callModel = async (payload: Record<string, unknown>): Promise<Response | null> => {
-      let response: Response | null = null;
-
-      if (openAIKey) {
-        for (const candidateModel of directModels) {
-          model = candidateModel;
-          provider = candidateModel === directModel ? "openai-direct" : "openai-direct-fallback";
-
-          const attempt = await fetch("https://api.openai.com/v1/responses", {
-            method: "POST",
-            headers: {
-              Authorization: "Bearer " + openAIKey,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              ...payload,
-              model: candidateModel,
-            }),
-          });
-
-          if (attempt.ok) {
-            response = attempt;
-            break;
-          }
-
-          const detail = await attempt.text();
-          directRateLimited = directRateLimited ||
-            (attempt.status === 429 && /rate_limit|rate limit|tokens per min/i.test(detail));
-          directCreditsExhausted = directCreditsExhausted ||
-            /credit_balance_exhausted|insufficient_quota|no credits remaining/i.test(detail);
-          reportIntegrationFailure('openai', 'request', attempt.status);
-        }
-      }
-
-      return response;
-    };
+    const model = directModel;
+    const provider = "replit-ai";
+    const callModel = (payload: Record<string, unknown>) => callAiResponse({ ...payload, model: directModel });
 
     const response = await callModel(requestBody);
 
@@ -382,11 +332,7 @@ export async function POST(req: Request) {
       return respond(
         {
           type: action,
-          message: directCreditsExhausted
-            ? "The OpenAI API account has no credits remaining. Your message was preserved."
-            : directRateLimited
-              ? "The AI service is temporarily rate-limited. Your message was preserved; try again shortly."
-              : "The AI service is temporarily unavailable. Your request was preserved so you can try again.",
+          message: AI_UNAVAILABLE,
           data: buildDraft(action, requestMessage),
         },
         502,
@@ -403,8 +349,6 @@ export async function POST(req: Request) {
     if (toolsEnabled && result.functionCalls?.length) {
       const executor = new ToolExecutor({
         uid: requestUser.uid,
-        idToken,
-        projectId,
         timeZone: timeZone || undefined,
         conversationId,
       });

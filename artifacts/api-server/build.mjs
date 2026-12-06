@@ -28,8 +28,8 @@ async function buildAll() {
     // - uses native modules and loads them dynamically (e.g. sharp)
     // - use path traversal to read files (e.g. @google-cloud/secret-manager loads sibling .proto files)
     external: [
-      "firebase",
-      "firebase/*",
+      // Keep Zod's cyclic core/classic module initialization intact at runtime.
+      "zod",
       "*.node",
       "sharp",
       "better-sqlite3",
@@ -68,7 +68,6 @@ async function buildAll() {
       "@google-cloud/*",
       "@google/*",
       "googleapis",
-      "firebase-admin",
       "@parcel/watcher",
       "@sentry/profiling-node",
       "@tree-sitter/*",

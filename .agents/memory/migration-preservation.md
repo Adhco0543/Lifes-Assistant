@@ -14,11 +14,11 @@ Custom link components do not automatically receive styled-jsx's scoped class on
 
 **How to apply:** Use native anchors for simple public-page transitions, or target the rendered anchor through a scoped parent and an explicit global descendant selector. Inspect links in actual previews.
 
-Keep the original Firebase project for authentication and saved data until the user explicitly requests a provider migration.
+The user approved replacing Firebase with Replit-managed Clerk and PostgreSQL. Never touch, read, or delete anything in the old Firebase project.
 
-**Why:** This import is a preservation port, not permission to replace the existing identity and data store.
+**Why:** The user explicitly authorized the provider migration while prohibiting access to the previous cloud project.
 
-**How to apply:** Restore matching client/server configuration rather than creating a different account or data backend to make sign-in appear functional.
+**How to apply:** Preserve the existing app's screens, document shapes and safety rules. Do not fetch historical Firebase data or imply it has been transferred.
 
 Keep external actions approval-first even when legacy saved preferences permit auto-send. Preserve existing integrations, Action Ledger, Git history and saved records when simplifying navigation.
 

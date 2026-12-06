@@ -8,17 +8,14 @@ export async function GET(request: Request) {
 
   const result = {
     app: { ready: true },
+    auth: { configured: Boolean(process.env.CLERK_SECRET_KEY), provider: "Replit-managed Clerk" },
     ai: {
-      configured: Boolean(process.env.OPENAI_API_KEY),
-      provider: 'OpenAI',
-      model: process.env.OPENAI_MODEL || 'gpt-6-luna',
+      configured: Boolean(process.env.AI_INTEGRATIONS_OPENAI_BASE_URL && process.env.AI_INTEGRATIONS_OPENAI_API_KEY),
+      provider: 'Replit AI Integrations',
+      model: process.env.OPENAI_MODEL || 'gpt-6.2-astra',
     },
-    firebase: {
-      configured: Boolean(
-        process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
-        process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN &&
-        process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-      ),
+    database: {
+      configured: Boolean(process.env.DATABASE_URL),
     },
     email: {
       configured: Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM),

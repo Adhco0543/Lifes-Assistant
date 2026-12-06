@@ -1,6 +1,6 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 interface AIQuoteBuilderProps {
   userId: string;
@@ -264,11 +264,11 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
     setStatus('');
 
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Authentication required');
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message:
             'Create a professional quote draft. Keep every amount exactly as provided. Do not invent prices, taxes, discounts, scope, warranties, or payment terms. Client: ' +

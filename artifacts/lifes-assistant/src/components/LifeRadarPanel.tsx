@@ -4,7 +4,7 @@ import {
   firebaseBackend,
   type ContinuityState,
   type OpenLoop,
-} from '../lib/firebaseBackend';
+} from '../lib/backend';
 import { DAY_MS } from '../lib/workspaceRadar';
 import { queueAssistantPrompt } from '../lib/assistantPrompt';
 import { prepareRadarHandoff } from '../lib/radarHandoff';

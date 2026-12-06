@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import type { ChatAction } from '../lib/chatApiContracts';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 interface Props {
   actions: ChatAction[];
@@ -58,11 +58,11 @@ export default function ChatActionReceipts({ actions, onUpdate }: Props) {
     setBusyId(action.callId);
     setErrors((current) => ({ ...current, [action.callId]: '' }));
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) throw new Error('Please sign in again.');
       const response = await fetch('/api/email/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ to, subject, text: body }),
       });
       const result = (await response.json().catch(() => ({}))) as { error?: string; id?: string | null };

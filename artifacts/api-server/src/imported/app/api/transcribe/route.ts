@@ -2,6 +2,8 @@ const NextResponse = Response;
 import { verifyFirebaseRequest } from "../../../lib/serverAuth";
 import { reportIntegrationFailure } from "../../../lib/integrationDiagnostics";
 import { TRANSCRIPTION_AUDIO_FIELD } from "../../../lib/transcriptionContracts";
+import { openai } from "../../../../lib/ai";
+import { transcriptionFile } from "../../../../lib/audio";
 
 /**
  * POST /api/transcribe
@@ -34,43 +36,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unsupported audio format." }, { status: 400 });
     }
 
-    // Check API key
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) {
-      console.error("OPENAI_API_KEY not configured");
-      return NextResponse.json(
-        { error: "Transcription service not configured" },
-        { status: 500 }
-      );
-    }
-
-    // Prepare request to Whisper API
-    const whisperFormData = new FormData();
-    whisperFormData.append("file", audioFile);
-    whisperFormData.append("model", "whisper-1");
-    whisperFormData.append("language", "en");
-
-    // Call OpenAI Whisper API
-    const whisperResponse = await fetch(
-      "https://api.openai.com/v1/audio/transcriptions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: whisperFormData,
-      }
-    );
-
-    if (!whisperResponse.ok) {
-      reportIntegrationFailure("openai", "request", whisperResponse.status);
-      return NextResponse.json(
-        { error: "Transcription failed" },
-        { status: whisperResponse.status }
-      );
-    }
-
-    const result = await whisperResponse.json();
+    const result = await openai.audio.transcriptions.create({
+      file: await transcriptionFile(audioFile),
+      model: process.env.TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe",
+      response_format: "json",
+    });
 
     // Estimate confidence based on text length and content
     const confidence = estimateConfidence(result.text);

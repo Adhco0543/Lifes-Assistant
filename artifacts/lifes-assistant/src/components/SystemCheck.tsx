@@ -1,11 +1,12 @@
 
 import React, { useEffect, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 type StatusData = {
   app?: { ready?: boolean };
   ai?: { configured?: boolean; model?: string };
-  firebase?: { configured?: boolean };
+  auth?: { configured?: boolean };
+  database?: { configured?: boolean };
   email?: { configured?: boolean; domainVerified?: boolean; domainStatus?: string; sender?: string | null };
 };
 
@@ -37,10 +38,10 @@ export default function SystemCheck() {
         return;
       }
 
-      const token = await user.getIdToken();
+      const token = user.uid;
       const response = await fetch('/api/system-status', {
         cache: 'no-store',
-        headers: { Authorization: 'Bearer ' + token },
+        credentials: "same-origin",
       });
 
       if (!response.ok) {
@@ -63,7 +64,6 @@ export default function SystemCheck() {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: 'Bearer ' + token,
             },
             body: JSON.stringify({
               message: 'Reply with exactly: system check passed',
@@ -116,9 +116,9 @@ export default function SystemCheck() {
     },
     {
       name: 'Authentication',
-      detail: 'Firebase sign-in configuration',
-      ok: Boolean(data?.firebase?.configured && authSession === true),
-      value: !data?.firebase?.configured
+      detail: 'Replit-managed Clerk sign-in',
+      ok: Boolean(data?.auth?.configured && authSession === true),
+      value: !data?.auth?.configured
         ? 'Not configured'
         : authSession === null
           ? 'Checking session'
@@ -128,7 +128,7 @@ export default function SystemCheck() {
     },
     {
       name: 'Cloud workspace',
-      detail: 'Signed-in Firestore read/write/delete verification',
+      detail: 'Account-scoped PostgreSQL read/write/delete verification',
       ok: cloudAccess === true,
       value: cloudAccess === null ? 'Checking' : cloudAccess ? 'Cloud sync verified' : 'Cloud sync failed',
     },

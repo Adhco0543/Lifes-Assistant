@@ -1,6 +1,6 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 
 type GoogleService = 'drive' | 'gmail' | 'calendar' | 'photos';
 
@@ -82,12 +82,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
 
     setBusy('google-test');
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/google/test', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({ sealedBundle: connection.sealedBundle }),
       });
@@ -124,12 +123,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
 
     setBusy('github-test');
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/github/test', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({ sealedBundle: connection.sealedBundle }),
       });
@@ -154,7 +152,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({ sealedBundle: next.sealedBundle }),
       });
@@ -241,6 +238,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     const receive = async (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       const data = event.data || {};
+      if (data.ok && data.accountUserId !== userId) {
+        setBusy("");
+        setMessage("That connection belongs to a different signed-in account. Please reconnect.");
+        return;
+      }
 
       if (data.type === 'life-assistant-google-oauth') {
         setBusy('');
@@ -328,12 +330,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setMessage('Opening GitHub authorization…');
 
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/github/start', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({ repositoryAccess: githubRepositoryAccess }),
       });
@@ -365,12 +366,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setBusy('github-disconnect');
     try {
       if (github.sealedBundle) {
-        const token = await firebaseBackend.getIdToken();
+        const token = firebaseBackend.getCurrentUser()?.uid;
         const response = await fetch('/api/integrations/github/revoke', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + token,
           },
           body: JSON.stringify({ sealedBundle: github.sealedBundle }),
         });
@@ -402,8 +402,8 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
   const connect = async () => {
     setGoogleNotice('');
     if (!status.google?.configured) {
-      setGoogleNotice('Google connection is not available in this build.');
-      setMessage('Google connection is not available in this build.');
+      setGoogleNotice('Google connection is not set up yet.');
+      setMessage('Google connection is not set up yet.');
       return;
     }
 
@@ -416,80 +416,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setBusy('google-connect');
     setGoogleNotice('Opening Google sign-in… If no window appears, check whether your browser blocked popups.');
     setMessage('Opening Google permission screen…');
-
-    if (status.google.mode === 'firebase') {
-      try {
-        const googleAuth = await firebaseBackend.authorizeGoogleServices(chosenServices);
-        const token = await firebaseBackend.getIdToken();
-
-        if (!token) {
-          throw new Error('Authentication required.');
-        }
-
-        const response = await fetch('/api/integrations/google/firebase', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + token,
-          },
-          body: JSON.stringify({
-            accessToken: googleAuth.accessToken,
-            services: googleAuth.services,
-          }),
-        });
-        const data = await response.json();
-
-        if (!response.ok || !data.ok || !data.sealedBundle) {
-          throw new Error(data.error || 'Could not finish Google connection.');
-        }
-
-        const next: GoogleConnection = {
-          connected: true,
-          provider: 'google',
-          email: String(data.email || googleAuth.email || ''),
-          name: String(data.name || googleAuth.name || ''),
-          services: Array.isArray(data.services) ? data.services : chosenServices,
-          scope: String(data.scope || ''),
-          sealedBundle: String(data.sealedBundle),
-          connectedAt: Number(data.connectedAt || Date.now()),
-          reconnectRequiredAfter: Number(data.reconnectRequiredAfter || 0) || undefined,
-          mode: 'firebase',
-        };
-
-        await firebaseBackend.saveDraft('integration-google', next);
-        setGoogle(next);
-        setSelected({
-          drive: next.services?.includes('drive') ?? false,
-          gmail: next.services?.includes('gmail') ?? false,
-          calendar: next.services?.includes('calendar') ?? false,
-          photos: next.services?.includes('photos') ?? false,
-        });
-        setMessage('Google connected through Firebase. Checking the permissions now…');
-        await verify(next);
-      } catch (error: any) {
-        const code = String(error?.code || '');
-        let detail = '';
-        if (code === 'auth/operation-not-allowed') {
-          detail = 'Google sign-in is disabled in Firebase Authentication. Enable the Google sign-in provider, then retry.';
-        } else if (code === 'auth/unauthorized-domain') {
-          detail = 'This site is not an authorized Firebase sign-in domain. Add lifes-assistant.vercel.app to Firebase Authentication > Settings > Authorized domains.';
-        } else if (code === 'auth/popup-blocked') {
-          detail = 'Your browser blocked the Google popup. Allow popups for lifes-assistant.vercel.app, then retry.';
-        } else if (code === 'auth/popup-closed-by-user') {
-          detail = 'The Google sign-in window was closed before connecting.';
-        } else if (code === 'auth/cancelled-popup-request') {
-          detail = 'Another Google sign-in was already open. Close other sign-in windows and retry.';
-        } else {
-          detail = error instanceof Error ? error.message : 'Could not connect Google through Firebase.';
-          if (code && !detail.includes(code)) detail += ' (' + code + ')';
-        }
-        setGoogleNotice(detail);
-        setMessage(detail);
-      } finally {
-        setBusy('');
-      }
-      return;
-    }
 
     const popup = window.open(
       'about:blank',
@@ -504,12 +430,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     }
 
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/google/start', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
         },
         body: JSON.stringify({ services: chosenServices }),
       });
@@ -541,12 +466,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setBusy('google-disconnect');
     try {
       if (google.sealedBundle) {
-        const token = await firebaseBackend.getIdToken();
+        const token = firebaseBackend.getCurrentUser()?.uid;
         const response = await fetch('/api/integrations/google/revoke', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + token,
           },
           body: JSON.stringify({ sealedBundle: google.sealedBundle }),
         });
@@ -675,19 +599,11 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
             <div className="setup-box">
               <strong>Google connection is not configured yet</strong>
               <p>
-                Firebase or server OAuth configuration is missing from this deployment.
+                Google OAuth is not set up yet. The app owner can configure this optional connection.
               </p>
             </div>
           )}
 
-          {status.google?.mode === 'firebase' && !google.connected && (
-            <div className="setup-box firebase-mode">
-              <strong>Google is ready to connect</strong>
-              <p>
-                Select the Google services above and choose Connect Google. This beta connection uses Firebase sign-in and may need renewal after about 50 minutes.
-              </p>
-            </div>
-          )}
           {googleReconnectNeeded && (
             <div className="setup-box">
               <strong>Google access has expired</strong>
@@ -813,7 +729,7 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
             <div className="setup-box">
               <strong>GitHub developer setup still needed</strong>
               <p>
-                Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in Vercel, and use this authorization callback URL:
+                Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in Replit Secrets, and use this authorization callback URL:
               </p>
               <code>{status.github?.callbackUrl || 'https://lifes-assistant.vercel.app/api/integrations/github/callback'}</code>
             </div>
@@ -883,7 +799,7 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
         <section className="security-note">
           <strong>Connection security</strong>
           <p>
-            Google tokens are sealed on the server before the encrypted bundle is saved with your Firebase workspace. Plain Google tokens are not written to localStorage. Full server OAuth can still be enabled later for long-lived refresh tokens.
+            Connection tokens are encrypted on the server and saved in your account-scoped PostgreSQL workspace. Plain tokens are never written to localStorage. Connections remain optional and external actions require approval.
           </p>
         </section>
       </div>

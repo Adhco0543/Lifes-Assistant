@@ -11,7 +11,7 @@ export function startRadarSchedule(): void {
     if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
     const timer = setTimeout(async () => {
       try {
-        if (process.env.CRON_SECRET && process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+        if (process.env.CRON_SECRET) {
           const response = await runRadar(new Request("http://internal/api/cron/life-radar", {
             headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
           }));

@@ -1,5 +1,6 @@
 const NextResponse = Response;
 import { verifyFirebaseRequest } from "../../../lib/serverAuth";
+import { callAiResponse, primaryModel, AI_UNAVAILABLE } from "../../../../lib/ai";
 
 type RadarLoop = {
   title: string;
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ openLoops: [] });
     }
 
-    const configuredModel = process.env.OPENAI_MODEL || "gpt-6-luna";
+    const configuredModel = primaryModel();
     const directModel = configuredModel.replace(/^openai\//, "");
     const instructions = [
           "You are Life Radar, an unresolved-commitment detector inside Life's Assistant.",
@@ -81,43 +82,16 @@ export async function POST(req: Request) {
       },
     ];
 
-    let response: Response | null = null;
-
-    const openAIKey = process.env.OPENAI_API_KEY?.trim();
-
-    if (openAIKey) {
-      response = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + openAIKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: directModel,
-          instructions,
-          input,
-          max_output_tokens: 450,
-        }),
-      });
-
-      if (!response.ok) {
-        const detail = await response.text();
-        console.error(
-          "Life Radar direct OpenAI error:",
-          response.status,
-          detail.slice(0, 500)
-        );
-        response = null;
-      }
-    }
+    const response = await callAiResponse({ model: directModel, instructions, input, max_output_tokens: 8192 });
 
     if (!response || !response.ok) {
-      return NextResponse.json({ openLoops: [] });
+      return NextResponse.json({ error: AI_UNAVAILABLE }, { status: 503 });
     }
 
     const result = (await response.json()) as ResponsesApiResult;
     const raw = extractOutputText(result);
     const parsed = parseRadarJson(raw);
+    if (!parsed || !Array.isArray(parsed.openLoops)) throw new Error("Invalid Radar response.");
 
     return NextResponse.json({
       openLoops: sanitizeLoops(parsed?.openLoops),
@@ -125,7 +99,7 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("Life Radar route error:", error);
-    return NextResponse.json({ openLoops: [] });
+    return NextResponse.json({ error: AI_UNAVAILABLE }, { status: 503 });
   }
 }
 

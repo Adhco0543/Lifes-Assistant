@@ -1,4 +1,4 @@
-import type { ChatAttachmentMeta } from './firebaseBackend';
+import type { ChatAttachmentMeta } from './backend';
 
 export type PendingAttachment = ChatAttachmentMeta & {
   id: string;

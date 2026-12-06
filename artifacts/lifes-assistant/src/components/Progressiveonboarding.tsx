@@ -1,6 +1,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
-import { firebaseBackend } from '../lib/firebaseBackend';
+import { firebaseBackend } from '../lib/backend';
 import { updateUserProfile } from '../lib/profile';
 import { normalizeLifePreferences, PRIMARY_SLIPS, type CapturePreference, type LifeMode } from '../lib/lifePreferences';
 
@@ -122,13 +122,12 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
     setBellaReply('');
     setBellaReplyLoading(true);
     try {
-      const token = await firebaseBackend.getIdToken();
+      const token = firebaseBackend.getCurrentUser()?.uid;
       if (!token) return;
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: ['Bear', 'er ', token].join(''),
         },
         body: JSON.stringify({
           message:
