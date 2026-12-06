@@ -1243,6 +1243,7 @@ const styles = `
     max-width: calc(100vw - 32px);
     height: 650px;
     max-height: 80vh;
+    max-height: calc(var(--app-viewport-height, 100dvh) - 120px);
   }
 
   .advanced-chat.fullscreen {
@@ -1775,6 +1776,8 @@ const styles = `
     .advanced-chat.floating {
       width: calc(100vw - 16px);
       height: calc(100vh - 140px);
+      height: calc(100dvh - 140px);
+      height: calc(var(--app-viewport-height, 100dvh) - 140px);
       right: 8px;
       bottom: 60px;
     }

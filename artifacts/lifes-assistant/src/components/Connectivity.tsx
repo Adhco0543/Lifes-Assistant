@@ -15,7 +15,7 @@ export function OfflineBanner() {
 }
 export function OfflineShell() {
   const online = useOnline();
-  return <main style={{ padding: "48px 24px", maxWidth: 640, margin: "auto", color: "#eee" }}>
+  return <main className="viewport-scroll" style={{ padding: "48px 24px", maxWidth: 640, margin: "auto", color: "#eee" }}>
     <h1>Life’s Assistant</h1><h2>You’re offline</h2>
     <p>Your app shell is available. Reconnect and sign in to open your private workspace and restore any unsent draft in this tab.</p>
     <p>Nothing is queued or sent automatically, and private conversations are not cached for offline viewing.</p>

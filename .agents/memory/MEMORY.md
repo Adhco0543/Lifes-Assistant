@@ -4,3 +4,5 @@
 - [OpenAPI request schemas](openapi-request-schemas.md) — use named request schemas to prevent duplicate Orval Zod/DTO exports.
 - [Safe Git output](safe-git-output.md) — summarize network results instead of printing HTTP traces; unset verbose flags rather than setting them to zero.
 - [Retiring unused artifacts](artifact-retirement.md) — validated empty service lists retire managed workflows while retaining required artifact identity metadata.
+- [Full-screen reachability](viewport-reachability.md) — tall viewport smoke tests missed an unreachable onboarding footer; check short heights, enlarged text and action hit targets.
+- [Text zoom simulation](testing-text-zoom.md) — mixed rem/pixel typography requires computed-size doubling to test text reflow; root-only enlargement misses fixed-pixel controls.

@@ -60,12 +60,12 @@ function SessionBridge({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => setError("Sign-in is temporarily unavailable. You can still explore the isolated demo."), 15000);
     return () => clearTimeout(timer);
   }, [isLoaded]);
-  if (removalPending) return <main style={{ padding: 24, maxWidth: 700, margin: "auto", color: "#eee" }}><h1>Account removal</h1><PrivacyControls pending /><button type="button" onClick={() => void backend.logout().finally(() => window.location.assign(import.meta.env.BASE_URL))}>Sign out</button></main>;
-  if (error) return <main style={{ padding: 32, background: "#212121", color: "#f4f4f4", minHeight: "100dvh" }}>
+  if (removalPending) return <main className="viewport-scroll" style={{ padding: 24, maxWidth: 700, margin: "auto", color: "#eee" }}><h1>Account removal</h1><PrivacyControls pending /><button type="button" onClick={() => void backend.logout().finally(() => window.location.assign(import.meta.env.BASE_URL))}>Sign out</button></main>;
+  if (error) return <main className="viewport-scroll" style={{ padding: 32, background: "#212121", color: "#f4f4f4" }}>
     <p role="alert">{error}</p><button onClick={() => window.location.reload()}>Retry sign-in</button>{" "}
     <a style={{ color: "#fbefd2" }} href={`${basePath}/demo`}>Explore the demo</a>
   </main>;
-  if (!isLoaded || readyFor !== (user?.id ?? null)) return <main aria-live="polite" style={{ padding: 32, background: "#212121", color: "#f4f4f4", minHeight: "100dvh" }}>Checking your session…</main>;
+  if (!isLoaded || readyFor !== (user?.id ?? null)) return <main className="viewport-scroll" aria-live="polite" style={{ padding: 32, background: "#212121", color: "#f4f4f4" }}>Checking your session…</main>;
   return <>{children}</>;
 }
 const appearance = {

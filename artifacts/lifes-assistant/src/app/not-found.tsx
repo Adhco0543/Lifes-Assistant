@@ -4,12 +4,12 @@ import { Link } from 'wouter';
 export default function NotFound() {
   return (
     <div
+      className="viewport-scroll viewport-scroll-centered"
       style={{
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: '100vh',
         background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
         color: 'white',
         fontFamily: 'system-ui, -apple-system, sans-serif',

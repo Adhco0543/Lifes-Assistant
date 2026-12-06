@@ -13,6 +13,45 @@ Verified in the development workspace on **2026-12-06**. No publishing, old Fire
 
 **Data boundary:** this is an approved provider migration, not a copy of the old cloud database. Existing Firebase accounts, history and documents were not read or imported. The old project remains untouched; new Clerk identities have new PostgreSQL workspaces.
 
+## Onboarding short-viewport correction — 2026-12-06
+
+**Confirmed cause:** `html/body` deliberately prevent document scrolling, while onboarding previously imposed a 650px desktop minimum (or `100vh` on mobile) without an inner scrolling region. The sticky footer was inside a clipping shell and could remain below the visible viewport. The original tall-only smoke did not catch this.
+
+The shell is now capped to the available viewport, with `100vh`/`100dvh` fallbacks and Visual Viewport resize tracking for software-keyboard overlays. A `min-height: 0`, touch-scrollable question area is separate from the non-shrinking bottom action bar, which includes safe-area padding. Enabled Continue is visibly green; disabled actions remain legible. Selecting a mode keeps its confirmation and focuses Continue without advancing; Enter on a selected option continues. Each new step resets its content scroll/focus.
+
+Standalone legal, error/not-found, loading, offline and account-recovery screens now own bounded scrolling. Existing sign-in/signup, Settings, Memory, Connections, Tasks, Ledger and drawer scrollports were checked; native confirmation dialogs and floating chat are constrained to available height. System Check now says **AI service**, not “OpenAI configuration”. Authentication guards, approval rules, data shapes, Ledger behavior and backend action logic were not changed.
+
+### Current verification
+
+| Check | Actual result |
+| --- | --- |
+| `pnpm run typecheck` | Passed across all packages |
+| `pnpm lint` | Passed: 0 errors, 0 warnings |
+| `pnpm test` | **120 backend/contract + 35 frontend = 155 passed**, 0 failed, 0 skipped |
+| Frontend production build | Passed with `PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build` |
+| API production build | Passed with `NODE_ENV=production pnpm --filter @workspace/api-server run build` |
+| `pnpm test:viewport` / direct viewport smoke | Passed all 6 scenarios: **36 onboarding advances and 114 action reachability checks** |
+| Full `pnpm test:app` | **Passed, exit 0**, including all six real-AI signed-in scenarios, privacy/accessibility smoke and production PWA fixture |
+| Broader accessibility/privacy component | 44 audits, 0 axe violations, 0 horizontal document overflows; fictional export/deletion, conversation operations, keyboard and offline draft checks passed |
+| Production PWA component | Real SW control, offline shell, manifest, security headers and no API/private cache requests passed |
+
+These are the current direct CLI results. The configured `app-smoke` workflow still displays an older failed run (502 on its initial unauthenticated chat probe); it was not rerun in addition to the successful expanded CLI run, to avoid repeating paid AI calls. Both managed web/API workflows were left running.
+
+| Viewport | Six onboarding Continue/Save clicks | Full real-AI signed-in smoke |
+| --- | --- | --- |
+| 390×560, touch | Passed | Passed |
+| 360×520, touch | Passed | Passed |
+| 844×390, touch landscape | Passed | Passed |
+| 1280×560 | Passed | Passed |
+| 1024×600 | Passed | Passed |
+| 390×844, 200% computed text sizes | Passed | Passed |
+
+Onboarding checks inspect the entire action bounding box against the **visual** viewport and hit-test its centre before clicking; no auto-scroll masks an unreachable onboarding footer. Auth, legal, panel, conversation-dialog and typed account-deletion actions additionally must be reachable through their own scrollports. Layout tests intercept optional AI acknowledgements and remove only their own guarded fictional accounts; real signup is not submitted. The final enlarged-text regression also doubles fixed-pixel/important input typography, not just root rem sizes.
+
+Real-AI smoke verified streamed replies, task tools, Regenerate/Edit without duplicate tasks, provider web citations, Stop/visible Continue, Tasks/Ledger, PostgreSQL memory/preferences, reload continuity and two-tab sign-out at all six sizes. The `Continue` generation itself is not invoked by that smoke. Public sign-in and signed-in short/enlarged onboarding screenshots were inspected.
+
+**Limits:** keyboard height was simulated by shrinking Visual Viewport without changing layout height; physical iOS/Android browser bars/keyboards, native accessibility text settings and real screen-reader behavior remain unverified. Real Clerk signup/reset/social authorization/identity deletion and production deployment/backup restoration were not performed. Legal owner placeholders remain. No new required secret, package installation, production publish, old Firebase access or live customer-data change was needed. See `docs/OPERATIONS.md` for the focused non-AI layout command and the increased real-AI scope of `test:app`.
+
 ## What changed
 
 ### Stage 2b: daily use, privacy and upkeep
@@ -77,7 +116,7 @@ Verified in the development workspace on **2026-12-06**. No publishing, old Fire
 - Google/GitHub OAuth and Resend code remain optional. Encrypted connection bundles now persist in account-scoped PostgreSQL drafts; connection callbacks are owner-bound. Missing OAuth configuration is shown as not set up.
 - External actions remain approval-first even with legacy auto-send settings. Email retains verified-owner/content-scoped provider retry keys; identical intentional re-sends are also suppressed during Resend's 24-hour key-retention window.
 
-## Actual verification results
+## Original stage 2b verification results (historical)
 
 | Check | Actual result |
 | --- | --- |
@@ -96,7 +135,7 @@ Verified in the development workspace on **2026-12-06**. No publishing, old Fire
 | Managed sign-in/signup UI | Rendered without submitting an account; email/Google and signup password field observed |
 | Desktop/mobile inspection | Signed-in browser checks at 1280px and 360px, plus public demo/auth/legal and production offline-shell checks; no real signup submitted |
 
-The combined `pnpm test:app` run completed desktop and reached the phone sign-out step before a test-harness navigation timeout: the script had not reopened the phone drawer to reach Sign out. The corrected phone command passed independently; unchanged desktop live-AI results were retained rather than charging for duplicate calls. The privacy/accessibility and PWA component commands are recorded separately. The root command now runs those same four components in sequence.
+The original combined stage 2b `pnpm test:app` run completed desktop and reached the phone sign-out step before a test-harness navigation timeout: the script had not reopened the phone drawer to reach Sign out. The corrected phone command passed independently; unchanged desktop live-AI results were retained rather than charging for duplicate calls. Those historical component results are recorded here. The subsequently expanded root command and its successful complete run are recorded in the onboarding correction above.
 
 Stage 2b adds ten backend contracts for account-only paged exports, export interruption, owner-bound conversation search/rename/pin/delete and rollback, revision restrictions, failed identity removal/retry/stale-write rejection and security headers. Seven frontend cases cover semantic tables, safe code Copy, legal placeholders, exact account confirmation, retry errors and old-account export/deletion completion guards. All provider calls in unit/contract tests are mocked.
 

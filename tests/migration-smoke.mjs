@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { globSync, mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { assertReachable, doubleText } from "./viewport-scenarios.mjs";
 
 const baseURL = new URL(process.env.APP_TEST_URL || "http://127.0.0.1:80").origin;
 const hostname = new URL(baseURL).hostname;
@@ -42,10 +43,11 @@ async function completedReply(response) {
   return done.data;
 }
 const phone = process.env.APP_TEST_PHONE === "true";
-const normalViewport = phone ? { width: 360, height: 800 } : { width: 1280, height: 900 };
+const normalViewport = { width: Number(process.env.APP_TEST_WIDTH || (phone ? 360 : 1280)), height: Number(process.env.APP_TEST_HEIGHT || (phone ? 800 : 900)) };
 async function openSidebar(page) {
   await page.locator(".sidebar").waitFor({ state: "attached" });
-  if (phone && !(await page.locator(".sidebar").getAttribute("class")).includes("open")) await page.getByRole("button", { name: "Open menu", exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Open menu", exact: true });
+  if (await toggle.isVisible() && !(await page.locator(".sidebar").getAttribute("class")).includes("open")) await toggle.click();
 }
 async function send(page, input) {
   if (phone) await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -113,11 +115,14 @@ try {
   const configuration = await configurationResponse.json();
   assert.equal(configuration.github.callbackUrl, `${baseURL}/api/integrations/github/callback`);
   await page.setViewportSize(normalViewport);
+  if (process.env.APP_TEST_TEXT_ZOOM === "true") await doubleText(page);
   await page.goto(`${baseURL}/dashboard`);
   await page.getByRole("button", { name: /Mix of both/ }).click({ timeout: 45000 });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   for (let step = 0; step < 8; step++) {
     const save = page.getByRole("button", { name: "Save and open Life’s Assistant", exact: true });
+    if (process.env.APP_TEST_TEXT_ZOOM === "true") await doubleText(page);
+    await assertReachable(page.locator("footer .next"));
     if (await save.count()) { await save.click(); break; }
     const skip = page.getByRole("button", { name: "Skip question", exact: true });
     if (await skip.isEnabled()) await skip.click();

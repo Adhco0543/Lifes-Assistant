@@ -104,7 +104,7 @@ export default function SystemCheck() {
     },
     {
       name: 'AI',
-      detail: data?.ai?.model ? 'Model: ' + data.ai.model : 'OpenAI configuration',
+      detail: data?.ai?.model ? 'Model: ' + data.ai.model : 'AI service',
       ok: Boolean(data?.ai?.configured && aiLive === true),
       value: !data?.ai?.configured
         ? 'Not configured'

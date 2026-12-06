@@ -3,7 +3,7 @@ import { LegalLinks } from "../components/PrivacyControls";
 const owner = "[Owner business name — replace before release]";
 const contact = "[Owner contact email — replace before release]";
 export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
-  return <main className="legal-page">
+  return <main className="legal-page viewport-scroll">
     <a href={import.meta.env.BASE_URL}>← Life’s Assistant</a>
     <h1>{kind === "privacy" ? "Privacy policy" : "Terms of use"}</h1>
     <p className="draft"><strong>Draft for owner review before public release.</strong> Owner: {owner}. Contact: {contact}. These placeholders must be replaced before sign-in-provider review or App Store submission.</p>
@@ -34,7 +34,7 @@ export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
     <LegalLinks />
     <a href={`${import.meta.env.BASE_URL}demo`}>Explore the isolated demo</a>
     <style jsx>{`
-      .legal-page { min-height: 100dvh; box-sizing: border-box; max-width: 850px; margin: auto; padding: 36px 24px 80px; color: #eee; overflow-wrap: anywhere; }
+      .legal-page { box-sizing: border-box; max-width: 850px; margin: auto; padding: 36px 24px max(80px, env(safe-area-inset-bottom)); color: #eee; overflow-wrap: anywhere; }
       h1 { font-size: clamp(28px,6vw,42px); } h2 { margin-top: 30px; font-size: 21px; }
       p { line-height: 1.75; color: #ccc; } a { display: inline-flex; align-items: center; min-height: 44px; color: #d9c9ff; }
       .draft { padding: 16px; border: 1px solid #ad9671; border-radius: 12px; background: #332f29; color: #f1dfbd; }

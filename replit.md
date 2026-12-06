@@ -15,10 +15,11 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 - Managed workflows: `artifacts/lifes-assistant: web` and `artifacts/api-server: API Server`. They supply ports/base paths; do not create duplicate servers.
 - `pnpm run typecheck` — all packages.
 - `pnpm lint` — ESLint with `--max-warnings 0`; inherited warnings were fixed, not suppressed.
-- `pnpm test` — **120 backend/contract tests + 32 frontend tests**. Database contract tests use reserved fictional `test_db_` owners and clean up only their own rows. They skip without a development database or in a production/published process; provider calls in these tests are mocked and remote transports are blocked.
+- `pnpm test` — **120 backend/contract tests + 35 frontend tests**. Database contract tests use reserved fictional `test_db_` owners and clean up only their own rows. They skip without a development database or in a production/published process; provider calls in these tests are mocked and remote transports are blocked.
 - `PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build` — frontend production build.
 - `NODE_ENV=production pnpm --filter @workspace/api-server run build` — API production build.
 - `pnpm test:app` — workspace-only desktop and phone Playwright smoke. Uses fictional accounts **and real Replit AI calls**, which consume AI usage. Exercises onboarding, streamed chat, task tools, reply-only regeneration/editing, citations, Stop/Continue, Tasks, Ledger, reload, memory, preferences and two-tab sign-out. Then checks keyboard/accessibility, conversation/privacy operations, offline drafts and a bounded local production-PWA fixture. See the release document for actual results, not just intended coverage.
+- `pnpm test:viewport` — focused short-window regression at 390×560, 360×520, 844×390, 1280×560, 1024×600 and 390×844 with doubled computed text sizes. All six onboarding actions must be inside the visible viewport and hit-test uncovered **before** clicking, without auto-scroll masking a clipped footer. Also checks auth actions without submitting signup, legal/panel/dialog/account action reachability and a simulated software-keyboard viewport. Uses fictional development accounts; optional AI acknowledgements are intercepted, not sent. `test:app` runs this plus real signed-in AI smoke at all six sizes.
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate OpenAPI request/Zod output; unused React-query client generation was removed.
 - `pnpm --filter @workspace/db run push` — development schema only; never point this at production without separate approval.
 - Read [docs/RELEASE_CANDIDATE.md](docs/RELEASE_CANDIDATE.md) for actual results, limitations and optional setup.
@@ -61,6 +62,7 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 - Production service worker caches only generic shell/static assets, never API/private/auth responses. Vite preview does not register it. The offline shell and install hints do not promise automatic sending or a native iOS release.
 - Shared dark-theme contrast/focus/touch rules, keyboard drawer behavior and responsive layouts are checked by automated browser audits. Real screen-reader/device certification remains a separate limitation.
 - Chat and estimator are separate lazy chunks. Static skeletons replace blank lazy-loading states. API/frontend headers include CSP, HSTS, nosniff, referrer policy and frame-ancestors; development allows only the additional preview/dev tooling it needs.
+- The document intentionally cannot scroll. Onboarding has a viewport-bounded shell, independent `min-height: 0` scrolling question area and non-shrinking safe-area-aware footer; selecting a mode focuses Continue without auto-advance, and Enter on a selected option continues. Standalone auth/legal/error/loading/recovery/offline screens and dialogs own bounded scrollports. Dynamic viewport units have `100vh` fallbacks; Visual Viewport resize tracking additionally handles keyboard overlays.
 
 ## Entry points and test isolation
 

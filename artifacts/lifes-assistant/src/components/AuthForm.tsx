@@ -46,6 +46,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ initialMode = "login" }) => 
       <style jsx>{`
         .auth-form-container { display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
           width: 100%; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior-y: contain;
+          height: var(--app-viewport-height, 100dvh); -webkit-overflow-scrolling: touch;
           background: radial-gradient(120% 80% at 50% 0%, #2a2a2a 0%, #212121 60%); color: #f4f4f4;
           padding: max(1.25rem, env(safe-area-inset-top)) 1rem max(1.25rem, env(safe-area-inset-bottom)); }
         .auth-form { background: #2b2b2b; border: 1px solid #3a3a3a; padding: 2.5rem 2.25rem;

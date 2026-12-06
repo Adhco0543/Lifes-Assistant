@@ -596,7 +596,10 @@ export const App: React.FC = () => {
 
       <style jsx>{`
         .boot-screen {
-          min-height: 100vh;
+          height: 100vh;
+          height: 100dvh;
+          height: var(--app-viewport-height, 100dvh);
+          overflow-y: auto;
           display: grid;
           place-content: center;
           gap: .75rem;
@@ -607,9 +610,10 @@ export const App: React.FC = () => {
         .boot-mark { font-size: 2rem; }
         .boot-text { font-size: .92rem; color: #b4b4b4; }
         .shell {
-          min-height: 100vh;
-          min-height: 100dvh;
+          min-height: 0;
+          height: 100vh;
           height: 100dvh;
+          height: var(--app-viewport-height, 100dvh);
           display: flex;
           background: #212121;
           color: #ececec;
@@ -619,6 +623,7 @@ export const App: React.FC = () => {
           min-width: 270px;
           height: 100vh;
           height: 100dvh;
+          height: var(--app-viewport-height, 100dvh);
           background: #171717;
           border-right: 1px solid #2a2a2a;
           display: flex;
@@ -768,6 +773,7 @@ export const App: React.FC = () => {
           flex: 1;
           height: 100vh;
           height: 100dvh;
+          height: var(--app-viewport-height, 100dvh);
           display: flex;
           flex-direction: column;
           background: #212121;

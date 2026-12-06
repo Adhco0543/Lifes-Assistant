@@ -56,6 +56,8 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
   const [bellaReply, setBellaReply] = useState('');
   const [bellaReplyLoading, setBellaReplyLoading] = useState(false);
   const bellaTurnSequence = useRef(0);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const continueRef = useRef<HTMLButtonElement>(null);
   const [loadedForUser, setLoadedForUser] = useState<string | null>(null);
   const draftKey = `lifes-assistant-onboarding:${userId}`;
 
@@ -105,6 +107,11 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
 
   const step = steps[stepIndex];
   const progress = ((stepIndex + 1) / steps.length) * 100;
+
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    contentRef.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  }, [stepIndex]);
 
   const canContinue = step.id === 'mode'
     ? mode !== null
@@ -269,6 +276,7 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
         </aside>
 
         <main className="setup-panel">
+          <div className="setup-content" ref={contentRef} tabIndex={0} aria-label="Setup question">
           <div className="progress-row">
             <span>{step.kicker}</span>
             <strong>{stepIndex + 1} / {steps.length}</strong>
@@ -282,7 +290,7 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
                 {bellaReplyLoading ? 'Bella is listening…' : bellaReply}
               </p>
             )}
-            <h2>{step.title}</h2>
+            <h2 tabIndex={-1}>{step.title}</h2>
             <p>{step.description}</p>
           </div>
 
@@ -295,6 +303,12 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
                   <button type="button" key={value} className={mode === value ? 'option selected' : 'option'} onClick={() => {
                       setMode(value);
                       setStatus('');
+                      requestAnimationFrame(() => continueRef.current?.focus({ preventScroll: true }));
+                    }} onKeyDown={(event) => {
+                      if (event.key === 'Enter' && mode === value) {
+                        event.preventDefault();
+                        void next();
+                      }
                     }} aria-pressed={mode === value}>
                     <span className="option-mark">{mode === value ? '✓' : '+'}</span><span><b>{label}</b><small className="option-description">{description}</small></span>
                   </button>
@@ -405,11 +419,12 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
           )}
 
           {status && <div className="status">{status}</div>}
+          </div>
 
           <footer>
             <button className="back" type="button" onClick={back} disabled={stepIndex === 0 || saving}>Back</button>
             {step.id !== 'review' && <button className="back" type="button" onClick={skip} disabled={saving}>Skip question</button>}
-            <button className="next" type="button" onClick={next} disabled={!canContinue || saving}>
+            <button ref={continueRef} className="next" type="button" onClick={next} disabled={!canContinue || saving}>
               {saving ? 'Saving…' : stepIndex === steps.length - 1 ? 'Save and open Life’s Assistant' : 'Continue'}
             </button>
           </footer>
@@ -418,7 +433,10 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
 
       <style jsx>{`
         .onboarding-page {
-          min-height: 100vh;
+          height: 100vh;
+          height: 100dvh;
+          height: var(--app-viewport-height, 100dvh);
+          min-height: 0;
           background: #151515;
           color: #ededed;
           display: grid;
@@ -427,9 +445,12 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
         }
         .onboarding-shell {
           width: min(1080px, 100%);
-          min-height: 650px;
+          height: 100%;
+          max-height: 900px;
+          min-height: 0;
           display: grid;
           grid-template-columns: .82fr 1.18fr;
+          grid-template-rows: minmax(0, 1fr);
           overflow: hidden;
           border-radius: 24px;
           border: 1px solid #303030;
@@ -437,6 +458,8 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
           box-shadow: 0 30px 90px rgba(0,0,0,.35);
         }
         .story-panel {
+          min-height: 0;
+          overflow-y: auto;
           padding: 42px;
           background:
             radial-gradient(circle at 20% 10%, rgba(105,155,255,.12), transparent 30%),
@@ -488,10 +511,21 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
         .principles strong { font-size: .74rem; }
         .principles small { grid-column: 2; color: #666; font-size: .63rem; margin-top: 2px; }
         .setup-panel {
-          padding: 42px 48px;
+          padding: 0 32px;
           display: flex;
           flex-direction: column;
           min-width: 0;
+          min-height: 0;
+          overflow: hidden;
+        }
+        .setup-content {
+          flex: 1;
+          min-height: 0;
+          overflow-y: auto;
+          overscroll-behavior-y: contain;
+          -webkit-overflow-scrolling: touch;
+          padding: 28px 4px 16px;
+          scrollbar-gutter: stable;
         }
         .progress-row {
           display: flex;
@@ -650,36 +684,39 @@ export const ProgressiveOnboarding: React.FC<ProgressiveOnboardingProps> = ({
           line-height: 1.45;
         }
         footer {
-          position: sticky;
-          bottom: 0;
+          position: relative;
+          flex: 0 0 auto;
           z-index: 2;
           margin-top: auto;
           padding: 18px 0 max(12px, env(safe-area-inset-bottom));
           display: flex;
+          flex-wrap: wrap;
           justify-content: space-between;
           gap: 10px;
-          background: linear-gradient(180deg, rgba(29,29,29,0), #1d1d1d 22%);
+          background: #1d1d1d;
+          border-top: 1px solid #454545;
         }
         footer button {
           min-height: 42px;
-          padding: 0 15px;
+          padding: 10px 15px;
           border-radius: 10px;
           font-weight: 650;
           cursor: pointer;
         }
         .back { border: 1px solid #3d3d3d; background: transparent; color: #aaa; }
-        .next { border: 0; background: #ededed; color: #111; }
-        footer button:disabled { opacity: .35; cursor: default; }
+        .next { margin-left: auto; border: 1px solid #b4e6c2; background: #b4e6c2; color: #132819; }
+        .next:not(:disabled):hover { background: #d1f7db; }
+        .next:disabled { border-color: #626262; background: #353535; color: #bdbdbd; cursor: not-allowed; }
+        .back:disabled { opacity: .55; cursor: not-allowed; }
         @media (max-width: 800px) {
           .onboarding-page { padding: 0; }
           .onboarding-shell {
-            min-height: 100vh;
             grid-template-columns: 1fr;
             border: 0;
             border-radius: 0;
           }
           .story-panel { display: none; }
-          .setup-panel { padding: 28px 20px; }
+          .setup-panel { padding: 0 16px; }
           .step-copy { margin-top: 42px; }
         }
         @media (max-width: 520px) {

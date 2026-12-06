@@ -21,6 +21,14 @@ Settings → Privacy downloads one JSON snapshot of the account's database rows,
 
 Confirmed account removal deletes its documents, usage and allowances, then deletes its Clerk identity. A failed identity-provider step leaves a blocked, retryable removal state. Completed removal retains only a one-way account-ID digest, state and timestamps to prevent stale sessions/workers recreating deleted rows; it retains no raw user ID or content. Existing backups may contain earlier copies until retention expires. Removing app data does not delete content in Google/GitHub or undo already committed actions.
 
+## Checking short windows and onboarding
+
+Run `pnpm test:viewport` for the focused layout regression without AI provider calls. It uses guarded fictional development identities, renders the real managed sign-in/signup widgets without submitting them, and intercepts optional onboarding AI acknowledgements. It completes all six setup steps at 390×560, 360×520, 844×390, 1280×560, 1024×600 and 390×844 with doubled text. Actions are checked against the visible viewport and hit-tested before clicking; auth and destructive confirmations must be reachable through their own scroll containers. The fictional test accounts are removed afterward.
+
+`pnpm test:app` additionally runs the existing real-AI signed-in smoke at all six sizes, followed by the broader accessibility/privacy and local production-PWA checks. **This consumes more real AI usage than the earlier two-size smoke.** Never point it at production. A simulated keyboard viewport/text-size audit is not a substitute for testing Safari/Android browser bars, native accessibility text settings and physical keyboards.
+
+The app deliberately locks document scrolling. Do not reintroduce tall minimum heights in full-screen flows or put primary actions inside a clipped, non-scrollable area. Onboarding keeps the footer outside the scrolling question area, uses dynamic/visual viewport height and safe-area padding, and never auto-advances merely because a mode was selected.
+
 ## Before a future publish — not performed
 
 1. Obtain explicit owner approval. Fill the marked business-name/contact placeholders in `/privacy` and `/terms`; obtain appropriate legal/privacy review.

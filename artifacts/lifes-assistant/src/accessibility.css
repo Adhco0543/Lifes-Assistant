@@ -1,6 +1,35 @@
 :root { color-scheme: dark; }
 html, body, #root { min-width: 0; max-width: 100%; }
 body { margin: 0; background: #212121; color: #eee; }
+/* The app intentionally locks document scrolling. Standalone routes and recovery
+   screens must own a bounded scrollport; centering must never clip the top. */
+.viewport-scroll {
+  height: 100vh;
+  height: 100dvh;
+  height: var(--app-viewport-height, 100dvh);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.viewport-scroll > * { flex-shrink: 0; }
+.viewport-scroll-centered { justify-content: flex-start !important; }
+.viewport-scroll-centered > :first-child { margin-top: auto; }
+.viewport-scroll-centered > :last-child { margin-bottom: auto; }
+dialog {
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  max-height: calc(var(--app-viewport-height, 100dvh) - 32px);
+  position: fixed;
+  top: calc(var(--app-viewport-height, 100dvh) / 2);
+  bottom: auto;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  transform: translateY(-50%);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
 *, *::before, *::after { box-sizing: border-box; }
 button, input, select, textarea { font: inherit; }
 button, [role="button"], input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-height: 44px; }
