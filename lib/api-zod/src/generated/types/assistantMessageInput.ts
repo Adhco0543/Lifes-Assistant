@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ChatMessageRevision } from './chatMessageRevision';
 
 export interface AssistantMessageInput {
   /** @pattern ^chat-\d{13}-[A-Za-z0-9_-]{1,80}$ */
@@ -13,5 +14,6 @@ export interface AssistantMessageInput {
   message?: string;
   stream?: boolean;
   continueResponse?: boolean;
+  revisionOf?: ChatMessageRevision;
   [key: string]: unknown;
  }

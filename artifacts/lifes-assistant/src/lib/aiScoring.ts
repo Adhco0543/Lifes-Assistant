@@ -81,7 +81,7 @@ class AIScorer {
     const behaviorScore = userBehavior[recommendation.category] || 0.5;
     const preferenceScore = userPreferences[recommendation.category] || 0.5;
     const contextScore = this.calculateContextRelevance(recommendation);
-    const temporalScore = this.calculateTemporalRelevance(recommendation);
+    const temporalScore = this.calculateTemporalRelevance();
 
     return {
       behaviorAlignment: Math.min(behaviorScore, 1),
@@ -103,7 +103,7 @@ class AIScorer {
   /**
    * Calculate temporal relevance (0-1)
    */
-  private calculateTemporalRelevance(recommendation: Recommendation): number {
+  private calculateTemporalRelevance(): number {
     // In a real scenario, this would check how recent/timely the recommendation is
     // For now, return a default score
     return 0.7;

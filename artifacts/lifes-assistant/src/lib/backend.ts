@@ -1,7 +1,7 @@
 import { buildLifeProfileDocument } from "./lifePreferences";
 import { authenticatedFetch } from "./authenticatedFetch";
 
-export interface AppUser { uid: string; email: string | null; displayName: string | null; photoURL?: string | null }
+export interface AppUser { uid: string; email: string | null; displayName: string | null; photoURL?: string | null; deletionPending?: boolean }
 export interface ChatAttachmentMeta { name: string; type: string; size: number }
 export interface ChatMessage {
   id: string; userId: string; conversationId: string; role: "user" | "assistant";
@@ -11,10 +11,11 @@ export interface ChatMessage {
   actions?: import("./chatApiContracts").ChatAction[];
   incomplete?: boolean;
   cancelled?: boolean;
+  revisionOf?: { kind: "edit" | "regenerate"; messageId: string };
 }
 export interface Conversation {
   id: string; userId: string; title: string; businessContext?: string; createdAt: number;
-  updatedAt: number; messageCount: number; tags?: string[]; archived?: boolean; metadata?: Record<string, unknown>;
+  updatedAt: number; messageCount: number; pinned?: boolean; tags?: string[]; archived?: boolean; metadata?: Record<string, unknown>;
 }
 export interface UserProfile {
   id: string; email: string; displayName?: string; businessType?: string; businessName?: string;
@@ -61,7 +62,7 @@ class Backend {
     if (changed) {
       this.generation++;
       for (const listener of this.listeners) listener(user);
-      if (user) {
+      if (user && !user.deletionPending) {
         void this.request("/workspace/open", {
           method: "POST",
           body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
@@ -80,7 +81,7 @@ class Backend {
         if (!response.ok) throw new Error("Your workspace connection is temporarily unavailable.");
         const result = await response.json();
         const user = result.user;
-        this.setAuthUser(user ? { uid: user.uid, email: user.email ?? null, displayName: user.displayName ?? null } : null, this.signOut);
+        this.setAuthUser(user ? { uid: user.uid, email: user.email ?? null, displayName: user.displayName ?? null, deletionPending: user.deletionPending } : null, this.signOut);
       }
       this.initialized = true;
     })().catch(error => { this.initialization = undefined; throw error; });
@@ -96,11 +97,13 @@ class Backend {
     return () => this.listeners.delete(callback);
   }
   async logout(): Promise<void> {
+    const previousUid = this.user?.uid;
     const response = await authenticatedFetch(apiPath("/session"), { credentials: "same-origin", cache: "no-store" });
     const session = response.ok ? await response.json() : null;
     if (session?.developmentTestAuth && this.user?.uid.startsWith("test_")) {
       await this.request("/dev/sign-out", { method: "POST", body: "{}" });
     } else if (this.signOut) await this.signOut();
+    if (previousUid) sessionStorage.removeItem("life-chat-draft:" + previousUid);
     this.setAuthUser(null);
     try { window.localStorage.setItem("life-session-signed-out", String(Date.now())); } catch { /* Browser storage may be disabled. */ }
     this.initialized = false;
@@ -110,6 +113,32 @@ class Backend {
   private uid(): string {
     if (!this.user) throw new Error("Your session has ended. Sign in again to access your workspace.");
     return this.user.uid;
+  }
+  async finishAccountDeletion(expectedUid?: string): Promise<void> {
+    if (expectedUid && this.user?.uid !== expectedUid) return;
+    const uid = this.user?.uid;
+    const signOut = this.signOut;
+    try { if (uid) for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) if ((key.startsWith("life") || key.startsWith("chatbot_name:")) && key.includes(uid)) storage.removeItem(key);
+    } } catch { /* Account removal must finish even if browser storage is disabled. */ }
+    this.setAuthUser(null);
+    this.initialized = false;
+    this.initialization = undefined;
+    try { localStorage.setItem("life-session-signed-out", String(Date.now())); } catch { /* Storage is optional. */ }
+    window.dispatchEvent(new Event("life-session-changed"));
+    try { await signOut?.(); } catch { /* The removed identity and deletion guard already reject stale sessions. */ }
+  }
+  async updateConversation(id: string, change: { title?: string; pinned?: boolean }): Promise<void> {
+    await this.request("/conversations/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(change) });
+    notifyWorkspaceChanged({ type: "conversation" });
+  }
+  async deleteConversation(id: string): Promise<void> {
+    await this.request("/conversations/" + encodeURIComponent(id), { method: "DELETE" });
+    notifyWorkspaceChanged({ type: "conversation" });
+  }
+  async findConversations(search = "", offset = 0): Promise<{ conversations: Conversation[]; nextOffset: number | null }> {
+    const result = await this.request("/conversations?" + new URLSearchParams({ search, offset: String(offset), limit: "100" }));
+    return { conversations: result.documents.map((doc: Document) => ({ ...doc.data, id: doc.id, userId: this.uid() })), nextOffset: result.nextOffset };
   }
   async request(path: string, options: RequestInit = {}): Promise<any> {
     const generation = this.generation;

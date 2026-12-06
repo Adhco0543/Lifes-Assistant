@@ -6,6 +6,7 @@ import {
 import { getExpressUser, devTestAuthEnabled, createDevSession, DEV_COOKIE } from "../lib/request-session";
 import { sweepUser } from "../imported/app/api/cron/life-radar/route";
 import { createSourceLoop } from "../lib/radar-loop-store";
+import { removeConversation } from "./conversations";
 
 const router = Router();
 function object(value: unknown): Record<string, unknown> {
@@ -140,7 +141,8 @@ router.delete("/documents", async (req, res, next) => {
     if (path === "chatRequests") throw new DocumentStoreError("Chat request state is server-owned.", 403);
     const id = string(req.query.docId);
     validateDocumentId(id);
-    await new DocumentStore(user.uid).deleteDocument(`users/${user.uid}/${path}/${id}`);
+    if (path === "conversations") await removeConversation(user.uid, id);
+    else await new DocumentStore(user.uid).deleteDocument(`users/${user.uid}/${path}/${id}`);
     res.json({ ok: true });
   } catch (error) { next(error); }
 });

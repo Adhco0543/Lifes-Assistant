@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       confidence,
       duration: audioFile.size / (16000 * 2 / 8), // Rough estimate
     });
-  } catch (error) {
+  } catch {
     reportIntegrationFailure("openai", "request");
     return NextResponse.json(
       { error: "Transcription is temporarily unavailable. Your recording was not submitted as a message. Please retry." },

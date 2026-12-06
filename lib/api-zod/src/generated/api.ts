@@ -9,6 +9,83 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Download all rows belonging to the verified account as a consistent JSON snapshot
+ */
+export const DownloadAccountDataResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Explicitly confirmed deletion of this account's data and sign-in identity
+ */
+export const RemoveOwnAccountBody = zod.object({
+  "confirmation": zod.enum(['DELETE MY ACCOUNT'])
+})
+
+export const RemoveOwnAccountResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Search this account's titles and saved messages; pinned conversations sort first
+ */
+export const findConversationsQuerySearchMax = 200;
+
+export const findConversationsQueryLimitMax = 200;
+
+export const findConversationsQueryOffsetMin = 0;
+export const findConversationsQueryOffsetMax = 1000000;
+
+
+
+export const FindConversationsQueryParams = zod.object({
+  "search": zod.coerce.string().max(findConversationsQuerySearchMax).optional(),
+  "limit": zod.coerce.number().int().min(1).max(findConversationsQueryLimitMax).optional(),
+  "offset": zod.coerce.number().int().min(findConversationsQueryOffsetMin).max(findConversationsQueryOffsetMax).optional()
+})
+
+export const FindConversationsResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const changeConversationPathConversationIdMax = 256;
+
+
+
+export const ChangeConversationParams = zod.object({
+  "conversationId": zod.coerce.string().min(1).max(changeConversationPathConversationIdMax)
+})
+
+export const changeConversationBodyTitleMax = 100;
+
+
+
+export const ChangeConversationBody = zod.object({
+  "title": zod.string().min(1).max(changeConversationBodyTitleMax).optional(),
+  "pinned": zod.boolean().optional()
+})
+
+export const ChangeConversationResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Remove the conversation, its messages and linked retry caches in one transaction
+ */
+export const removeConversationPathConversationIdMax = 256;
+
+
+
+export const RemoveConversationParams = zod.object({
+  "conversationId": zod.coerce.string().min(1).max(removeConversationPathConversationIdMax)
+})
+
+export const RemoveConversationResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
  * @summary Reply with JSON or SSE delta/status/done/error events; durable request IDs protect retries
  */
 export const sendAssistantMessageBodyRequestIdRegExp = new RegExp('^chat-\\d{13}-[A-Za-z0-9_-]{1,80}$');
@@ -16,12 +93,19 @@ export const sendAssistantMessageBodyMessageMax = 60000;
 
 export const sendAssistantMessageBodyStreamDefault = false;
 export const sendAssistantMessageBodyContinueResponseDefault = false;
+export const sendAssistantMessageBodyRevisionOfMessageIdMax = 256;
+
+
 
 export const SendAssistantMessageBody = zod.object({
   "requestId": zod.string().regex(sendAssistantMessageBodyRequestIdRegExp).optional(),
   "message": zod.string().max(sendAssistantMessageBodyMessageMax).optional(),
   "stream": zod.boolean().default(sendAssistantMessageBodyStreamDefault),
-  "continueResponse": zod.boolean().default(sendAssistantMessageBodyContinueResponseDefault)
+  "continueResponse": zod.boolean().default(sendAssistantMessageBodyContinueResponseDefault),
+  "revisionOf": zod.object({
+  "kind": zod.enum(['edit', 'regenerate']),
+  "messageId": zod.string().min(1).max(sendAssistantMessageBodyRevisionOfMessageIdMax)
+}).optional()
 })
 
 export const SendAssistantMessageResponse = zod.record(zod.string(), zod.unknown())

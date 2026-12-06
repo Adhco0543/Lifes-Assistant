@@ -14,14 +14,15 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 
 - Managed workflows: `artifacts/lifes-assistant: web` and `artifacts/api-server: API Server`. They supply ports/base paths; do not create duplicate servers.
 - `pnpm run typecheck` — all packages.
-- `pnpm lint` — ESLint error gate; warning-level findings remain.
-- `pnpm test` — **110 backend/contract tests + 25 frontend tests**. Database contract tests use reserved fictional `test_db_` owners and clean up only their own rows. They skip without a development database or in a production/published process; provider calls in these tests are mocked and remote transports are blocked.
+- `pnpm lint` — ESLint with `--max-warnings 0`; inherited warnings were fixed, not suppressed.
+- `pnpm test` — **120 backend/contract tests + 32 frontend tests**. Database contract tests use reserved fictional `test_db_` owners and clean up only their own rows. They skip without a development database or in a production/published process; provider calls in these tests are mocked and remote transports are blocked.
 - `PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build` — frontend production build.
 - `NODE_ENV=production pnpm --filter @workspace/api-server run build` — API production build.
-- `pnpm test:app` — workspace-only Playwright smoke. Uses fictional accounts **and real Replit AI calls**, which consume AI usage. Exercises onboarding, streamed chat, task tools, cited web search, Stop/Continue, Tasks, Ledger, reload, editable memory, search preferences and two-tab sign-out.
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate OpenAPI client/Zod output.
+- `pnpm test:app` — workspace-only desktop and phone Playwright smoke. Uses fictional accounts **and real Replit AI calls**, which consume AI usage. Exercises onboarding, streamed chat, task tools, reply-only regeneration/editing, citations, Stop/Continue, Tasks, Ledger, reload, memory, preferences and two-tab sign-out. Then checks keyboard/accessibility, conversation/privacy operations, offline drafts and a bounded local production-PWA fixture. See the release document for actual results, not just intended coverage.
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate OpenAPI request/Zod output; unused React-query client generation was removed.
 - `pnpm --filter @workspace/db run push` — development schema only; never point this at production without separate approval.
 - Read [docs/RELEASE_CANDIDATE.md](docs/RELEASE_CANDIDATE.md) for actual results, limitations and optional setup.
+- Read [docs/OPERATIONS.md](docs/OPERATIONS.md) for owner operations, backup/restore boundaries and future publishing prerequisites.
 
 ## Stack and boundaries
 
@@ -29,6 +30,7 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 - Express serves the preserved native Request/Response API handlers.
 - Replit-managed Clerk provides app-owned sign-in, not Replit SSO. Browser API authentication uses cookies; verified server sessions determine ownership.
 - PostgreSQL/Drizzle: `user_documents` stores owner-bound JSONB documents, optimistic versions and collection/order/kind/FTS indexes. Server-only `assistant_usage` and `assistant_allowances` store counters and per-user limits.
+- `account_deletion_guards` fences removal against stale sessions and in-flight writes. Pending removals retain the UID for recovery; completed removals retain only its one-way digest/state/dates, not raw UID or content.
 - Server `DocumentStore` keeps the imported Firestore-shaped method contract without contacting Firestore.
 - Browser `src/lib/backend.ts` preserves existing component methods. Its historical `firebaseBackend` export is only a compatibility identifier, not a Firebase client.
 - Subscriptions use fetch, local-write/workspace events, focus and visible-tab polling around every 20 seconds. Stale/account-switched responses are ignored; failed reads throw.
@@ -49,10 +51,21 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 - UTC daily boundaries avoid client-clock/timezone abuse and unstable resets; all AI route attempts share the daily pool so helpers cannot bypass protection. Token logs contain IDs/model/counts only. Unreported usage (for example interrupted generation) remains unknown, not a fabricated zero.
 - Owners can override an existing user's allowances in Memory using the workspace user ID. Limits never come from a client-supplied role/email. Tables remain inaccessible through the generic document API.
 
+## Daily-use polish, privacy and offline behavior
+
+- Chat uses an auto-growing multiline composer: desktop Enter sends, Shift+Enter inserts a line; narrow/touch devices use Return for a line and the Send button. Draft text is scoped to the user in session storage. Offline text is never silently queued.
+- Copy, code-copy, markdown tables, scrollable code, stable reading position and Jump to latest are supported. Regenerate and last-message Edit/resend preserve existing receipts; the server disables tools/attachments for revisions so old actions are never repeated.
+- Conversations support server-scoped search, rename, pin and confirmed deletion. Deletion atomically removes messages and linked retry caches, not task records or Ledger receipts. First exchanges get short titles unless manually renamed.
+- Privacy exports a consistent account-only JSON snapshot, including usage and encrypted connection blobs. Exact typed account removal deletes PostgreSQL content and the managed sign-in identity, with blocked/retryable recovery if the provider is unavailable. Old-account export/deletion completions cannot affect a newly switched account.
+- Public `/privacy` and `/terms` are plain-language **drafts with marked owner business/contact placeholders**. Fill and review them before any public release or store submission.
+- Production service worker caches only generic shell/static assets, never API/private/auth responses. Vite preview does not register it. The offline shell and install hints do not promise automatic sending or a native iOS release.
+- Shared dark-theme contrast/focus/touch rules, keyboard drawer behavior and responsive layouts are checked by automated browser audits. Real screen-reader/device certification remains a separate limitation.
+- Chat and estimator are separate lazy chunks. Static skeletons replace blank lazy-loading states. API/frontend headers include CSP, HSTS, nosniff, referrer policy and frame-ancestors; development allows only the additional preview/dev tooling it needs.
+
 ## Entry points and test isolation
 
 - `/demo` is fictional, public and isolated. It makes no API calls and sends nothing.
-- `/`, `/sign-in`, `/sign-up`, `/dashboard`, `/onboarding`, `/test` and the error/not-found screens remain.
+- `/`, `/sign-in`, `/sign-up`, `/dashboard`, `/onboarding`, `/demo`, `/privacy`, `/terms` and the error/not-found screens remain. The obsolete `/test` page was removed and now returns the normal not-found screen.
 - In development, **Open isolated test workspace** creates a signed, HTTP-only session for a reserved `test_` identity, never a Clerk account. Do not enter private information.
 - The API dev command explicitly enables `ENABLE_DEV_TEST_AUTH=true`. Test authentication additionally requires `NODE_ENV=development` and refuses a process with `REPLIT_DEPLOYMENT` set. The frontend entry is absent from production assets.
 - `REPLIT_ENVIRONMENT=production` is not a published-app detector; it can appear in the workspace. Use `REPLIT_DEPLOYMENT` and explicit runtime guards.
@@ -84,7 +97,8 @@ Workspace scans page through every record/open loop, use stable source IDs and p
 - `artifacts/api-server/src/imported`: preserved API/tool/autonomy logic and original tests.
 - `artifacts/api-server/src/lib`: verified-session binding, PostgreSQL store, AI and audio transport.
 - `lib/db/src/schema`: PostgreSQL schema; `lib/api-spec`: API contract.
-- `.migration-backup`: unused original archive, excluded from publishing; retain its historical security findings in the release document.
-- `generated-artifacts/`: ignored screenshots/logs/audio fixtures, not source or deployable user storage.
+- The unused `.migration-backup` archive was removed after confirming original source remains in local Git history for `origin/main`. No old cloud data was accessed. Historical security findings remain in the release document.
+- Unreferenced frontend scaffolds/helpers, the unused generated React-query package and mockup-sandbox runtime were removed. The retired Canvas retains only immutable artifact registration metadata with no service/workflow.
+- `generated-artifacts/`: ignored, temporary test evidence; clean up after verification. Never use it for deployable user storage.
 - Zod is an explicit API runtime dependency and externalized from esbuild to preserve its module initialization.
 - After React dependency changes, compare installed versions before clearing only the affected Vite optimizer cache if an old optimized React copy remains.

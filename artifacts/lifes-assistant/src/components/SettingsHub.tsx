@@ -1,5 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
+import PrivacyControls from './PrivacyControls';
+import InstallHint from './InstallHint';
 import { firebaseBackend } from '../lib/backend';
 import AutonomySettingsPanel from './AutonomySettingsPanel';
 import { normalizeLifePreferences, PRIMARY_SLIPS, ALL_MODE_TOOL_IDS, type LifeMode, type CapturePreference } from '../lib/lifePreferences';
@@ -8,6 +10,7 @@ type SettingCategory = 'general' | 'assistant' | 'autonomy' | 'appearance' | 'pr
 
 interface SettingsHubProps {
   userId: string;
+  onOpenSystem?: () => void;
 }
 
 type Preferences = {
@@ -48,7 +51,7 @@ const DEFAULTS: Preferences = {
   tool_overrides: { pinned: [], hidden: [] },
 };
 
-export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
+export const SettingsHub: React.FC<SettingsHubProps> = ({ userId, onOpenSystem }) => {
   const storageKey = `lifes-assistant-preferences:${userId}`;
   const [active, setActive] = useState<SettingCategory>('general');
   const [prefs, setPrefs] = useState<Preferences>(DEFAULTS);
@@ -130,7 +133,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
     return () => {
       active = false;
     };
-  }, [storageKey]);
+  }, [storageKey, userId]);
 
   const update = <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
     setPrefs((current) => ({ ...current, [key]: value }));
@@ -197,6 +200,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
           <section className="settings-card">
             {active === 'general' && (
               <div className="section-content">
+                {onOpenSystem && <button type="button" className="save-button" onClick={onOpenSystem}>Open system status</button>}
                 <div className="section-title"><span className="eyebrow">GENERAL</span><h2>Workspace basics</h2></div>
                 <label className="field">
                   <span>Timezone</span>
@@ -282,11 +286,13 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({ userId }) => {
 
             {active === 'privacy' && (
               <div className="section-content">
-                <div className="section-title"><span className="eyebrow">PRIVACY</span><h2>Clear claims, no security theater</h2></div>
+                <div className="section-title"><span className="eyebrow">PRIVACY</span><h2>Your privacy and your data</h2></div>
                 <div className="truth-card good"><strong>Account-scoped conversations</strong><p>Conversations are stored in PostgreSQL and scoped to the verified server session, not an account ID supplied by the browser.</p></div>
-                <div className="truth-card"><strong>Local fallback</strong><p>Browser storage is used only as a fallback for selected features when cloud access is unavailable. Signed-in cloud paths remain the preferred source.</p></div>
-                <div className="truth-card warning"><strong>Not claiming end-to-end encryption</strong><p>The old mock setting was removed because the app should never advertise protection that has not actually been implemented and verified.</p></div>
+                <div className="truth-card"><strong>Stored in this app on Replit</strong><p>Your saved data lives in this app’s own database on Replit. AI requests are processed through Replit’s AI service and its model providers. We do not sell your personal data. Device preferences and temporary drafts may also be stored in this browser.</p></div>
+                <div className="truth-card warning"><strong>Review what you share</strong><p>This is not end-to-end encrypted messaging. Optional Google and GitHub connections can access only the features and scopes you authorize. External actions still require your approval.</p></div>
                 <button className="danger-button" onClick={clearLocal}>Clear local interface preferences</button>
+                <PrivacyControls />
+                <InstallHint />
               </div>
             )}
 

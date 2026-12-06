@@ -53,10 +53,10 @@ export async function patchRadarLoop(store: DocumentStore, id: string, patch: Re
 export async function sweepUser(userId: string, foreground = false, requestedTimeZone?: string, force = false): Promise<boolean> {
   return new DocumentStore(userId).transaction(async store => {
     const root = `users/${userId}`;
-    const [user, autonomy, preferences] = await Promise.all([
-      store.getDocument(root), store.getDocument(`${root}/settings/autonomy`),
-      store.getDocument(`${root}/drafts/assistant-preferences`),
-    ]);
+    // One PostgreSQL transaction connection: issue queries sequentially.
+    const user = await store.getDocument(root);
+    const autonomy = await store.getDocument(`${root}/settings/autonomy`);
+    const preferences = await store.getDocument(`${root}/drafts/assistant-preferences`);
     if (!user?.data.profile || (!foreground && !canRunRadarSweep(autonomy?.data || {}))) return false;
     const profile = user.data.profile as Record<string, unknown>;
     const prefs = preferences?.data.data as Record<string, unknown> | undefined;

@@ -49,7 +49,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
   const { isMobile } = useResponsive();
   const integration = useAppIntegration(userId);
 
-  const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
+  const [, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [view, setView] = useState<'input' | 'estimate' | 'history'>('input');
   const [projectName, setProjectName] = useState('');
   const [workspaceProjectId, setWorkspaceProjectId] = useState('');
@@ -457,6 +457,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
               <div className="form-group">
                 <label>Life&apos;s Assistant Project</label>
                 <select
+                  aria-label="Life's Assistant Project"
                   value={workspaceProjectId}
                   onChange={(e) => setWorkspaceProjectId(e.target.value)}
                 >
@@ -476,6 +477,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
                   <input
                     type="number"
                     step="0.5"
+                    aria-label="Length in feet"
                     value={measurements.length || ''}
                     onChange={(e) =>
                       handleUpdateMeasurements('length', parseFloat(e.target.value) || 0)
@@ -487,6 +489,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
                   <input
                     type="number"
                     step="0.5"
+                    aria-label="Width in feet"
                     value={measurements.width || ''}
                     onChange={(e) =>
                       handleUpdateMeasurements('width', parseFloat(e.target.value) || 0)
@@ -498,6 +501,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
                   <input
                     type="number"
                     step="0.5"
+                    aria-label="Height in feet"
                     value={measurements.height || ''}
                     onChange={(e) =>
                       handleUpdateMeasurements('height', parseFloat(e.target.value) || 0)
@@ -523,6 +527,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
                 <div className="form-group">
                   <label>Category</label>
                   <select
+                    aria-label="Material category"
                     value={materialCategory}
                     onChange={(e) => {
                       setMaterialCategory(e.target.value);
@@ -568,6 +573,7 @@ export const MaterialEstimator: React.FC<MaterialEstimatorProps> = ({ userId }) 
                 <div className="form-group">
                   <label>Unit</label>
                   <select
+                    aria-label="Material unit"
                     value={materialUnit}
                     onChange={(e) => setMaterialUnit(e.target.value)}
                   >

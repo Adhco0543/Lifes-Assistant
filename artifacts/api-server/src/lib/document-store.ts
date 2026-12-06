@@ -130,6 +130,7 @@ export class DocumentStore {
   }
 
   async createDocument(collectionPath: string, data: Record<string, unknown>, documentId: string = randomUUID()): Promise<string> {
+    if (!this.connection) return this.transaction(store => store.createDocument(collectionPath, data, documentId));
     const collection = this.relative(collectionPath, true);
     validateDocumentId(documentId);
     const clean = normalizeDocument(data);
@@ -145,6 +146,7 @@ export class DocumentStore {
 
   /** Merge patch, atomically compare-and-swap when a precondition is supplied. */
   async patchDocument(path: string, data: Record<string, unknown>, updateTime?: string): Promise<void> {
+    if (!this.connection) return this.transaction(store => store.patchDocument(path, data, updateTime));
     const parts = this.relative(path).split("/");
     const id = parts.pop()!;
     const clean = normalizeDocument(data);
@@ -169,6 +171,7 @@ export class DocumentStore {
   }
 
   async deleteDocument(path: string): Promise<void> {
+    if (!this.connection) return this.transaction(store => store.deleteDocument(path));
     const parts = this.relative(path).split("/");
     const id = parts.pop()!;
     await this.queryDb("DELETE FROM user_documents WHERE user_id=$1 AND collection_path=$2 AND doc_id=$3",
@@ -236,6 +239,8 @@ export class DocumentStore {
       await client.query("BEGIN");
       // Serialize transactions for the same user, including absent deterministic IDs.
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [this.userId]);
+      const { assertAccountWritable } = await import("./account-lifecycle");
+      await assertAccountWritable(client, this.userId);
       const result = await operation(new DocumentStore(this.userId, client as unknown as Queryable));
       await client.query("COMMIT");
       return result;

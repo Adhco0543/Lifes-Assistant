@@ -24,6 +24,7 @@ export type ChatApiResponse = {
   sources?: Array<{ title: string; url: string }>;
   incomplete?: boolean;
   cancelled?: boolean;
+  revisionOf?: { kind: "edit" | "regenerate"; messageId: string };
 };
 
 const ACTION_STATUSES: ChatActionStatus[] = ['done', 'approval_required', 'blocked', 'failed'];
@@ -92,6 +93,8 @@ export function parseChatApiResponse(value: unknown): ChatApiResponse {
     ...(sources.length ? { sources } : {}),
     incomplete: record.incomplete === true,
     cancelled: record.cancelled === true,
+    ...(record.revisionOf && typeof record.revisionOf === "object" && ["edit", "regenerate"].includes(String((record.revisionOf as Record<string, unknown>).kind)) && typeof (record.revisionOf as Record<string, unknown>).messageId === "string"
+      ? { revisionOf: record.revisionOf as ChatApiResponse["revisionOf"] } : {}),
   };
 }
 

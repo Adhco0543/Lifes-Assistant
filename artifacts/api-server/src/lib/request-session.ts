@@ -2,10 +2,12 @@ import type { RequestHandler, Request as ExpressRequest } from "express";
 import { getAuth } from "@clerk/express";
 import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { verifiedProfile } from "./verified-profile";
+import { deletionState } from "./account-lifecycle";
 
 export type SessionUser = {
   uid: string; email?: string; displayName?: string; emailVerified?: boolean;
   registeredAt?: number; identitySource?: "clerk" | "development"; owner?: boolean;
+  deletionPending?: boolean;
 };
 const sessions = new WeakMap<Request, SessionUser>();
 const expressSessions = new WeakMap<ExpressRequest, SessionUser>();
@@ -83,15 +85,28 @@ export const requireSession: RequestHandler = async (req, res, next) => {
     next(); return;
   }
   let user = readDevSession(req);
+  let checkedDeletion = false;
   if (!user) {
     try {
       const auth = getAuth(req);
-      if (auth.userId && auth.sessionId) user = await verifiedProfile(auth.userId);
+      if (auth.userId && auth.sessionId) {
+        const state = await deletionState(auth.userId);
+        checkedDeletion = true;
+        user = state ? { uid: auth.userId, identitySource: "clerk", deletionPending: true } : await verifiedProfile(auth.userId);
+      }
     } catch {
       res.status(503).json({ error: "Your sign-in service is temporarily unavailable. Please retry." }); return;
     }
   }
   if (!user) { res.status(401).json({ error: "Authentication required." }); return; }
+  try {
+    if (user.deletionPending || (!checkedDeletion && await deletionState(user.uid))) {
+      user.deletionPending = true;
+      if (!(path === "/session" || (path === "/account" && req.method === "DELETE") || path === "/dev/sign-out")) {
+        res.status(403).json({ error: "Account removal is pending. Finish removing your account or sign out." }); return;
+      }
+    }
+  } catch { res.status(503).json({ error: "Your workspace is temporarily unavailable. Please retry." }); return; }
   expressSessions.set(req, user);
   next();
 };

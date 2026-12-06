@@ -95,7 +95,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [storageKey]);
 
   useEffect(() => {
     let active = true;
@@ -146,7 +146,7 @@ export const AIQuoteBuilder: React.FC<AIQuoteBuilderProps> = ({ userId }) => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!hydrated) return;

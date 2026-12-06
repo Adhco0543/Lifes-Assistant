@@ -119,9 +119,6 @@ export function buildLifeProfileDocument(
     ? value.onboarding_completed_at
     : previous.onboarding_completed_at;
   const parsedTime = typeof rawTime === 'string' ? Date.parse(rawTime) : Number.NaN;
-  const overrides = source.tool_overrides && typeof source.tool_overrides === 'object'
-    ? source.tool_overrides as Record<string, unknown>
-    : {};
   const rawCapture = Object.prototype.hasOwnProperty.call(value, 'capture_pref')
     ? value.capture_pref
     : previous.capture_pref;

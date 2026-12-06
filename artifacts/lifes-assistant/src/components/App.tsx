@@ -1,8 +1,8 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type AppUser as User } from '../lib/backend';
-import AdvancedConversationalChat from './AdvancedConversationalChat';
-import MaterialEstimator from './MaterialEstimator';
+const AdvancedConversationalChat = lazy(() => import('./AdvancedConversationalChat'));
+const MaterialEstimator = lazy(() => import('./MaterialEstimator'));
 import Progressiveonboarding from './Progressiveonboarding';
 import AuthForm from './AuthForm';
 import { businessProfileManager } from '../lib/businessProfile';
@@ -62,6 +62,7 @@ type ViewType =
 
 const WORKSPACE_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
   { id: 'quotes', label: 'Quotes', icon: '▤' },
+  { id: 'materials', label: 'Materials', icon: '▦' },
   { id: 'notes', label: 'Notes', icon: '✎' },
   { id: 'email', label: 'Email drafts', icon: '↗' },
 ];
@@ -99,6 +100,13 @@ export const App: React.FC = () => {
   const [businessType, setBusinessType] = useState('business');
   const [businessName, setBusinessName] = useState('My Workspace');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileNavigation, setMobileNavigation] = useState(() => window.matchMedia("(max-width: 820px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 820px)");
+    const update = () => { setMobileNavigation(media.matches); if (!media.matches) setSidebarOpen(false); };
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [syncError, setSyncError] = useState("");
   useEffect(() => {
     const failed = (event: Event) => setSyncError(String((event as CustomEvent).detail || "Workspace refresh failed.").slice(0, 240));
@@ -426,8 +434,9 @@ export const App: React.FC = () => {
   return (
     <>
       <GlobalRadarScanner userId={effectiveUserId} />
+      <a href="#workspace-main" className="skip-workspace">Skip to workspace</a>
       <div className="shell">
-      <aside id="workspace-navigation" aria-label="Workspace navigation" role={sidebarOpen ? 'dialog' : undefined} aria-modal={sidebarOpen ? true : undefined} className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+      <aside id="workspace-navigation" aria-label="Workspace navigation" inert={mobileNavigation && !sidebarOpen ? true : undefined} role={sidebarOpen ? 'dialog' : undefined} aria-modal={sidebarOpen ? true : undefined} className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <button className="brand" onClick={() => navigate('home')} aria-label="Life's Assistant home">
           <div className="brand-mark">✦</div>
           <div className="brand-copy">
@@ -453,9 +462,10 @@ export const App: React.FC = () => {
             <button
               key={item.id}
               className={`nav-item ${currentView === item.id ? 'active' : ''}`}
+              aria-current={currentView === item.id ? "page" : undefined}
               onClick={() => navigate(item.id)}
             >
-              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
               <span>{item.label}</span>
               {item.id === 'radar' && radarCount !== null && radarCount > 0 && (
                 <span className="radar-badge">{radarCount > 99 ? '99+' : radarCount}</span>
@@ -465,7 +475,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="nav-section">
-          <button className="section-toggle" onClick={() => setWorkspaceOpen((open) => !open)}>
+          <button className="section-toggle" aria-expanded={workspaceOpen} onClick={() => setWorkspaceOpen((open) => !open)}>
             <span>WORKSPACE</span>
             <span className={`chevron ${workspaceOpen ? 'open' : ''}`}>›</span>
           </button>
@@ -475,9 +485,10 @@ export const App: React.FC = () => {
                 <button
                   key={item.id}
                   className={`nav-item submenu-item ${currentView === item.id ? 'active' : ''}`}
+                  aria-current={currentView === item.id ? "page" : undefined}
                   onClick={() => navigate(item.id)}
                 >
-                  <span className="nav-icon">{item.icon}</span>
+                  <span className="nav-icon" aria-hidden="true">{item.icon}</span>
                   <span>{item.label}</span>
                 </button>
               ))}
@@ -515,7 +526,7 @@ export const App: React.FC = () => {
         <button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close menu" />
       )}
 
-      <main className="main" inert={sidebarOpen ? true : undefined}>
+      <main id="workspace-main" tabIndex={-1} className="main" inert={sidebarOpen ? true : undefined}>
         <header className="topbar">
           {currentView === 'chat' && (
             <button
@@ -572,7 +583,7 @@ export const App: React.FC = () => {
           {currentView === 'notes' && <AINoteEditor userId={effectiveUserId} />}
           {currentView === 'email' && <AIEmailComposer userId={effectiveUserId} />}
           {currentView === 'materials' && <MaterialEstimator userId={effectiveUserId} />}
-          {currentView === 'settings' && <SettingsHub userId={effectiveUserId} />}
+          {currentView === 'settings' && <SettingsHub userId={effectiveUserId} onOpenSystem={() => navigate('system')} />}
           {currentView === 'system' && <SystemCheck />}
           {currentView === 'receipts' && <ActionLedger />}
           {currentView === 'memory' && <MemoryCenter />}

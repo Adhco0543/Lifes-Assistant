@@ -56,6 +56,9 @@ export async function reserveUsage(user: SessionUser, kind: UsageKind, attachmen
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [user.uid]);
+    const { assertAccountWritable } = await import("./account-lifecycle");
+    await assertAccountWritable(client, user.uid);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`ai-usage:${user.uid}`]);
     const now = new Date();
     const day = now.toISOString().slice(0, 10);

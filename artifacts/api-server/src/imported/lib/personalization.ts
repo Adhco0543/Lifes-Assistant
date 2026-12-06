@@ -27,6 +27,7 @@ export interface UserProfile {
     completionRate: number;
     timeSpentPerSection: Record<string, number>;
     preferredContentTypes: string[];
+    completedSections?: string[];
   };
 }
 
@@ -103,9 +104,6 @@ class PersonalizationEngine {
 
     // Track content type preference
     if (metadata.contentType) {
-      const currentCount = profile.learningData.preferredContentTypes.filter(
-        (c) => c === metadata.contentType
-      ).length;
       profile.learningData.preferredContentTypes.push(metadata.contentType);
     }
 
@@ -218,6 +216,9 @@ class PersonalizationEngine {
    */
   markSectionComplete(userId: string, section: string): void {
     const profile = this.getOrCreateProfile(userId);
+    const completed = profile.learningData.completedSections ?? [];
+    if (completed.includes(section)) return;
+    profile.learningData.completedSections = [...completed, section];
     profile.learningData.completionRate = Math.min(
       profile.learningData.completionRate + 0.1,
       1
@@ -293,6 +294,7 @@ class PersonalizationEngine {
    */
   clearProfile(userId: string): void {
     try {
+      if (this.getStoredProfile()?.userId !== userId) return;
       localStorage.removeItem(this.storageKey);
       localStorage.removeItem(this.sessionKey);
     } catch (e) {

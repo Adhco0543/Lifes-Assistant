@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 import { buildWorkspaceBrief } from '../lib/focusBrief';
 
-type RecordLike = Record<string, unknown>;
 
 export default function FocusBrief() {
   const [brief, setBrief] = useState('');
@@ -54,7 +53,6 @@ export default function FocusBrief() {
       }
 
       setStatus('Building your focus brief…');
-      const token = user.uid;
 
       const response = await fetch('/api/chat', {
         method: 'POST',

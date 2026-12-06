@@ -7,6 +7,9 @@ export interface ChatHooks {
   cancel: () => void;
 }
 const running = new Map<string, AbortController>();
+export function cancelUserChats(userId: string): void {
+  for (const [key, controller] of running) if (key.startsWith(userId + ":")) controller.abort();
+}
 export function registerChat(userId: string, requestId: string, controller: AbortController): () => void {
   const key = `${userId}:${requestId}`;
   running.set(key, controller);

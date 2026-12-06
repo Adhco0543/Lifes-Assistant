@@ -6,13 +6,19 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accountRemoval';
+export * from './accountRemovalConfirmation';
 export * from './assistantAllowance';
 export * from './assistantCancellation';
 export * from './assistantMessageInput';
 export * from './assistantPreferences';
+export * from './chatMessageRevision';
+export * from './chatMessageRevisionKind';
+export * from './conversationPreferences';
 export * from './deleteWorkspaceDocumentParams';
 export * from './documentId';
 export * from './documentWrite';
+export * from './findConversationsParams';
 export * from './getWorkspaceDocumentsParams';
 export * from './healthStatus';
 export * from './jsonData';

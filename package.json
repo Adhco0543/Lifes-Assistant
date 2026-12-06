@@ -5,8 +5,8 @@
   "scripts": {
     "test": "pnpm --filter @workspace/api-server test && pnpm test:ui",
     "test:ui": "vitest run",
-    "lint": "eslint artifacts/lifes-assistant/src artifacts/api-server/src tests --quiet",
-    "test:app": "node tests/migration-smoke.mjs",
+    "lint": "eslint artifacts/lifes-assistant/src artifacts/api-server/src tests --max-warnings 0",
+    "test:app": "node tests/migration-smoke.mjs && APP_TEST_PHONE=true node tests/migration-smoke.mjs && node tests/daily-polish-smoke.mjs && node tests/pwa-smoke.mjs",
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
@@ -20,6 +20,7 @@
     "@eslint/js": "^9.39.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
+    "axe-core": "^4.14.1",
     "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",

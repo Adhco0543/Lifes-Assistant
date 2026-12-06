@@ -88,7 +88,7 @@ async function countExecutedToday(store: Store, uid: string, now: number, timeZo
       const data = (document.data.data || {}) as Record<string, FirestoreValue>;
       return data.actor === 'assistant' && data.status === 'done';
     }).length;
-  } catch (error) {
+  } catch {
     throw new Error("Action limits could not be verified. Please retry.");
   }
 }

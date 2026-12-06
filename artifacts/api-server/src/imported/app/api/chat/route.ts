@@ -8,12 +8,13 @@ import { toolsForResponsesApi } from "../../../lib/tools/registry";
 import { ToolExecutor, type ActionReceipt } from "../../../lib/tools/executor";
 import { TOOL_INSTRUCTIONS } from "../../../lib/tools/instructions";
 import { FirestoreRestClient, FirestoreRestError } from "../../../lib/tools/firestoreRest";
-import { callAiResponse, primaryModel, fallbackModel, AI_UNAVAILABLE } from "../../../../lib/ai";
+import { callAiResponse, primaryModel, AI_UNAVAILABLE } from "../../../../lib/ai";
 import { createHash, randomUUID } from "node:crypto";
 import { retrieveRecall } from "../../../../lib/recall";
 import { reserveUsage, UsageError, withUsageContext } from "../../../../lib/usage";
 import { streamChat, bufferedChat, responseSources, type ChatHooks, type ChatSource } from "../../../../lib/chat-stream";
 import type { DocumentValue } from "../../../../lib/document-store";
+import { automaticTitle, prepareChatRevision } from "../../../../lib/chat-revisions";
 
 const MAX_TOOL_ROUNDS = 4;
 
@@ -48,7 +49,8 @@ const CHAT_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 async function claimChatRequest(
   uid: string,
   requestId: string,
-  fingerprint: string
+  fingerprint: string,
+  conversationId = ""
 ): Promise<ChatRequestClaim> {
   const createdAt = Number(/^chat-(\d{13})-/.exec(requestId)?.[1]);
   if (
@@ -71,6 +73,7 @@ async function claimChatRequest(
         status: 'processing',
         leaseToken: cache.leaseToken,
         fingerprint,
+        conversationId,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         expiresAt: new Date(Date.now() + CHAT_REQUEST_RETENTION_MS),
@@ -137,19 +140,22 @@ export async function POST(req: Request): Promise<Response> {
     if (body.enableTools === true && !body.requestId) return Response.json({ error: "A requestId is required for safe tool retries." }, { status: 400 });
     const requestId = typeof body.requestId === "string" ? body.requestId : `chat-${Date.now()}-${randomUUID()}`;
     body.requestId = requestId;
-    const fingerprint = createHash("sha256").update(JSON.stringify([body.message, body.input, body.content, body.attachments ?? []])).digest("hex");
-    const claim = await claimChatRequest(user.uid, requestId, fingerprint);
+    const fingerprintParts = [body.message, body.input, body.content, body.attachments ?? []];
+    if (body.revisionOf) fingerprintParts.push(body.revisionOf);
+    const fingerprint = createHash("sha256").update(JSON.stringify(fingerprintParts)).digest("hex");
+    const claim = await claimChatRequest(user.uid, requestId, fingerprint, typeof body.conversationId === "string" ? body.conversationId : "");
     if (claim.kind === "cached") return Response.json(claim.body, { status: claim.status });
     if (claim.kind === "expired") return Response.json({ error: "This retry has expired. Check your conversation before starting a new message." }, { status: 410 });
     if (claim.kind === "busy") return Response.json({ error: "This message is still processing. Retry this same message shortly; don't start it again." }, { status: 409 });
     cache = claim.cache;
+    await prepareChatRevision(cache.store, body);
     // Request claims precede accounting: finished retries never consume allowance.
     // Reclaimed interrupted attempts get a fresh accounting row, not an unmetered AI call.
     const usageId = await reserveUsage(user, "chat", Array.isArray(body.attachments) ? body.attachments.length : 0);
     const ownedCache = cache;
     const operation = async (hooks?: ChatHooks) => {
       const heartbeat = setInterval(() => {
-        void updateClaim(ownedCache, {}).then(current => { if (current.cancelRequestedAt) hooks?.cancel(); }).catch(() => {});
+        void updateClaim(ownedCache, {}).then(current => { if (current.cancelRequestedAt) hooks?.cancel(); }).catch(() => { hooks?.cancel(); });
       }, 2000);
       try {
         const current = await ownedCache.store.getDocument(ownedCache.path);
@@ -162,6 +168,7 @@ export async function POST(req: Request): Promise<Response> {
   } catch (error) {
     if (cache) await updateClaim(cache, { status: "retryable" }).catch(() => {});
     if (error instanceof UsageError) return Response.json({ error: error.message }, { status: 429, headers: { "Retry-After": String(error.retryAfter) } });
+    if (error instanceof FirestoreRestError) return Response.json({ error: error.message }, { status: error.status });
     if (error instanceof Error && error.message.startsWith("Attachments are too large")) return Response.json({ error: error.message }, { status: 413 });
     return Response.json({ error: AI_UNAVAILABLE }, { status: 503 });
   }
@@ -177,6 +184,7 @@ async function runChat(req: Request, body: Record<string, unknown>, requestCache
     status = 200,
     retryable = false
   ) => {
+    if (inputBody.revisionOf) body.revisionOf = inputBody.revisionOf;
     if (requestCache) {
       await requestCache.store.transaction(async store => {
         await updateClaim({ ...requestCache, store }, {
@@ -197,7 +205,12 @@ async function runChat(req: Request, body: Record<string, unknown>, requestCache
               ...body, id, userId: store.userId, conversationId, role: "assistant",
               content: body.message, timestamp: Date.now(),
             }, id);
-            await store.patchDocument(path, { updatedAt: Date.now(), messageCount: Number(conversation.data.messageCount || 0) + 1 });
+            const titlePatch: Record<string, DocumentValue> = {};
+            if (!conversation.data.titleManuallySet && /^(New Chat|New conversation|Chat\b)/i.test(String(conversation.data.title || "")) && Number(conversation.data.messageCount || 0) <= 1) {
+              const first = await store.query({ parentPath: path, collectionId: "messages", filters: [{ field: "role", op: "EQUAL", value: "user" }], orderBy: { field: "timestamp", direction: "ASCENDING" }, limit: 1 });
+              titlePatch.title = automaticTitle(String(first[0]?.data.content || ""), String(body.message));
+            }
+            await store.patchDocument(path, { ...titlePatch, updatedAt: Date.now(), messageCount: Number(conversation.data.messageCount || 0) + 1 });
           }
         }
       });
@@ -364,8 +377,6 @@ async function runChat(req: Request, body: Record<string, unknown>, requestCache
 
     const configuredModel = primaryModel();
     const directModel = configuredModel.replace(/^openai\//, "");
-    const configuredFallbackModel = fallbackModel();
-    const directFallbackModel = configuredFallbackModel.replace(/^openai\//, "");
     const requestBody: Record<string, unknown> = {
       instructions,
       input,
@@ -601,69 +612,6 @@ function sanitizeHistory(value: unknown): HistoryMessage[] {
       state.chars += item.content.length;
       return state;
     }, { messages: [], chars: 0 }).messages;
-}
-
-function buildLocalFallback(
-  requestMessage: string,
-  chatbotName: string,
-  recentConversationContext: string,
-  localDate: string
-): string {
-  const lower = requestMessage.toLowerCase();
-  const asksIdentity =
-    /\b(who are you|what(?:'s| is) your name|your name)\b/i.test(requestMessage);
-  const asksRecall =
-    /remember|recollect|recall|yesterday|last (?:chat|time|week)|previous (?:chat|conversation)|we (?:talked|discussed)|what did we/i.test(requestMessage);
-
-  if (!asksIdentity && !asksRecall) return "";
-
-  const parts: string[] = [];
-  if (asksIdentity) {
-    parts.push("I'm " + chatbotName + ".");
-  }
-
-  if (asksRecall) {
-    if (!recentConversationContext.trim()) {
-      parts.push("The full AI service is temporarily unavailable, and I don't have a saved-history excerpt for that request to safely summarize.");
-    } else {
-      const headings = recentConversationContext
-        .split("\n")
-        .filter((line) => line.startsWith("Saved conversation: "))
-        .slice(0, 5)
-        .map((line) => line.replace(/^Saved conversation:\s*/, "").trim());
-
-      const userLines = recentConversationContext
-        .split("\n")
-        .filter((line) => /\]\s+user:\s+/i.test(line))
-        .map((line) => line.replace(/^.*?\]\s+user:\s+/i, "").trim())
-        .filter(Boolean)
-        .slice(0, 6)
-        .map((line) => line.length > 180 ? line.slice(0, 177) + "..." : line);
-
-      if (headings.length) {
-        parts.push(
-          "Full AI generation is temporarily offline, but I can still read the saved-history excerpts. I found " +
-          headings.length +
-          " saved conversation" +
-          (headings.length === 1 ? "" : "s") +
-          (localDate ? " around " + localDate : "") +
-          ": " +
-          headings.join("; ") +
-          "."
-        );
-      }
-
-      if (userLines.length) {
-        parts.push("Some of your saved messages were: " + userLines.map((line) => "“" + line + "”").join(" · "));
-      }
-
-      if (!headings.length && !userLines.length) {
-        parts.push("I found saved-history data, but it is too limited to summarize safely without the full AI service.");
-      }
-    }
-  }
-
-  return parts.join(" ");
 }
 
 /** Plain-language fallback when the model can't produce a closing message after acting. */

@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { parseMarkdown, type BlockNode, type InlineNode } from '../lib/markdownLite';
+import CopyButton from './CopyButton';
 
 type MarkdownLiteProps = {
   text: string;
@@ -53,10 +54,16 @@ function renderBlock(block: BlockNode, index: number): React.ReactNode {
     }
     case 'code':
       return (
-        <pre key={key} className="md-pre" data-language={block.language || undefined}>
-          <code>{block.text}</code>
-        </pre>
+        <div key={key} className="md-code-block">
+          <div className="md-code-heading"><span>{block.language || "Code"}</span><CopyButton text={block.text} label="Copy code" /></div>
+          <pre className="md-pre" tabIndex={0} aria-label="Scrollable code"><code>{block.text}</code></pre>
+        </div>
       );
+    case 'table':
+      return <div key={key} className="md-table-scroll" tabIndex={0} role="region" aria-label="Scrollable table"><table>
+        <thead><tr>{block.headers.map((cell, column) => <th scope="col" key={column}>{renderInline(cell, key + "-h" + column)}</th>)}</tr></thead>
+        <tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) => <td key={column}>{renderInline(cell, key + "-" + rowIndex + "-" + column)}</td>)}</tr>)}</tbody>
+      </table></div>;
     case 'quote':
       return <blockquote key={key} className="md-quote">{renderInline(block.children, key)}</blockquote>;
     case 'rule':
@@ -77,6 +84,14 @@ export default function MarkdownLite({ text, className }: MarkdownLiteProps) {
       {blocks.map(renderBlock)}
       <style jsx global>{`
         .md-root { font-size: inherit; line-height: 1.55; word-break: break-word; }
+        .md-root { min-width: 0; max-width: 100%; }
+        .md-code-block { min-width: 0; max-width: 100%; margin-bottom: 12px; }
+        .md-code-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #ccc; }
+        .md-table-scroll { overflow-x: auto; max-width: 100%; margin: 12px 0; }
+        .md-table-scroll table { border-collapse: collapse; min-width: 100%; }
+        .md-table-scroll th,.md-table-scroll td { padding: 10px 12px; border: 1px solid #666; text-align: left; min-width: 80px; }
+        .md-table-scroll th { background: #353535; color: white; }
+        .md-pre { white-space: pre; overflow-wrap: normal; word-break: normal; }
         .md-root > :first-child { margin-top: 0; }
         .md-root > :last-child { margin-bottom: 0; }
         .md-p { margin: 0 0 .65em; white-space: pre-wrap; }

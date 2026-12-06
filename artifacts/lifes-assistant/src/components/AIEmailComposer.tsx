@@ -73,7 +73,7 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -160,7 +160,6 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
     setStatus('Sending…');
 
     try {
-      const token = user.uid;
       const response = await fetch('/api/email/send', {
         method: 'POST',
         headers: {

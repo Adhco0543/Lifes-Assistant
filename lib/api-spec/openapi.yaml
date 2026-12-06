@@ -13,6 +13,75 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /account/export:
+    get:
+      operationId: downloadAccountData
+      summary: Download all rows belonging to the verified account as a consistent JSON snapshot
+      responses:
+        "200":
+          description: JSON attachment; connection bundles remain encrypted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JsonData" }
+        default: { $ref: "#/components/responses/RequestError" }
+  /account:
+    delete:
+      operationId: removeOwnAccount
+      summary: Explicitly confirmed deletion of this account's data and sign-in identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountRemoval" }
+      responses:
+        "200":
+          description: Account removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OperationAcknowledgement" }
+        default: { $ref: "#/components/responses/RequestError" }
+  /conversations:
+    get:
+      operationId: findConversations
+      summary: Search this account's titles and saved messages; pinned conversations sort first
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000 } }
+      responses:
+        "200":
+          description: Owner-scoped conversation documents and next offset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JsonData" }
+  /conversations/{conversationId}:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 256 }
+    patch:
+      operationId: changeConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConversationPreferences" }
+      responses:
+        "200":
+          description: Metadata saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OperationAcknowledgement" }
+    delete:
+      operationId: removeConversation
+      summary: Remove the conversation, its messages and linked retry caches in one transaction
+      responses:
+        "200":
+          description: Conversation removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OperationAcknowledgement" }
   /chat:
     post:
       operationId: sendAssistantMessage
@@ -277,6 +346,18 @@ components:
               ok: { type: boolean }
             required: [ok]
   schemas:
+    AccountRemoval:
+      type: object
+      required: [confirmation]
+      additionalProperties: false
+      properties:
+        confirmation: { type: string, enum: ["DELETE MY ACCOUNT"] }
+    ConversationPreferences:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        pinned: { type: boolean }
     OperationAcknowledgement:
       type: object
       required: [ok]
@@ -290,6 +371,13 @@ components:
         message: { type: string, maxLength: 60000 }
         stream: { type: boolean, default: false }
         continueResponse: { type: boolean, default: false }
+        revisionOf: { $ref: "#/components/schemas/ChatMessageRevision" }
+    ChatMessageRevision:
+      type: object
+      required: [kind, messageId]
+      properties:
+        kind: { type: string, enum: [edit, regenerate] }
+        messageId: { type: string, minLength: 1, maxLength: 256 }
     AssistantCancellation:
       type: object
       required: [requestId]

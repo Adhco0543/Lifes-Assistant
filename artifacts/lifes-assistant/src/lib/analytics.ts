@@ -270,7 +270,7 @@ class AnalyticsTracker {
     try {
       const stored = localStorage.getItem(this.storageKey);
       if (stored) {
-        this.events = JSON.parse(stored);
+        this.events = (JSON.parse(stored) as AnalyticsEvent[]).filter(event => event.userId === userId);
       }
     } catch (e) {
       console.warn('Failed to load analytics events:', e);

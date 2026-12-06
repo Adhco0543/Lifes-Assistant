@@ -452,7 +452,7 @@ export default function RadarCenter({
         }
         .hero p {
           margin: 0;
-          color: #777;
+          color: #b8b8b8;
           font-size: .72rem;
         }
         button {
@@ -486,7 +486,7 @@ export default function RadarCenter({
         .score-grid strong { font-size: 1.2rem; }
         .score-grid span {
           margin-top: 2px;
-          color: #777;
+          color: #b8b8b8;
           font-size: .63rem;
         }
         .top-card {

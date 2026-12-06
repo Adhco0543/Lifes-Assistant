@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 import { consumeAssistantPrompt } from '../lib/assistantPrompt';
-import type { ChatMessage, Conversation } from '../lib/backend';
+import type { ChatMessage } from '../lib/backend';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, SUPPORTED_ATTACHMENT_EXTENSIONS, formatFileSize, readFileAsDataUrl, prepareImageAttachment } from '../lib/chatAttachments';
 import type { PendingAttachment } from '../lib/chatAttachments';
 import { currentChatContext } from '../lib/chatContext';
@@ -12,6 +12,9 @@ import { apiPath } from '../lib/backend';
 import type { ChatApiResponse, ChatAction } from '../lib/chatApiContracts';
 import ChatActionReceipts from './ChatActionReceipts';
 import MarkdownLite from './MarkdownLite';
+import ConversationBrowser from './ConversationBrowser';
+import CopyButton from './CopyButton';
+import { useOnline } from './Connectivity';
 import HoldToTalk from './HoldToTalk';
 import { reportIntegrationFailure } from '../lib/integrationDiagnostics';
 
@@ -104,7 +107,6 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   const continueRequest = useRef(false);
   const [failedRequest, setFailedRequest] = useState<RetryableChatRequest | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversationId, setCurrentConversationId] = useState('');
   const [chatbotName, setChatbotName] = useState(DEFAULT_ASSISTANT_NAME);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -133,7 +135,13 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   const sendLockRef = useRef(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  const [showJump, setShowJump] = useState(false);
+  const online = useOnline();
+  const revision = useRef<{ kind: "edit" | "regenerate"; messageId: string } | null>(null);
+  const [editingMessage, setEditingMessage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -198,6 +206,8 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
 
 
   const loadConversation = useCallback(async (conversationId: string, conversationTitle?: string) => {
+    if (sendLockRef.current) { setHistoryStatus("Stop or finish the current reply before changing conversations."); return; }
+    followLatest.current = true; setShowJump(false);
     const requestNumber = ++conversationLoadSequence.current;
     setLoadingConversationId(conversationId);
     setConversationLoadError('');
@@ -218,7 +228,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         context: conversationTitle || 'Saved conversation',
         contextId: conversationId,
         device: continuityDevice(),
-      }).catch((error) => {
+      }).catch(() => {
         reportIntegrationFailure('firebase', 'save');
       });
       setHistoryStatus(msgs.length
@@ -241,7 +251,6 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   }, [userId]);
 
   useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
     let cancelled = false;
 
     const initializeChat = async () => {
@@ -252,14 +261,8 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         const currentUser = firebaseBackend.getCurrentUser();
 
         if (firebaseBackend.isAvailable() && currentUser) {
-          unsubscribe = firebaseBackend.onConversationsChange((convs) => {
-            if (!cancelled) setConversations(convs);
-          });
-
           const existingConvs = await firebaseBackend.getConversations(100);
           if (cancelled) return;
-
-          setConversations(existingConvs);
 
           if (existingConvs.length > 0) {
             const cloudContinuity = await firebaseBackend.getContinuityState().catch(() => null);
@@ -293,7 +296,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
           setMessages([welcomeMsg]);
           setHistoryStatus('Not signed in. This chat is not being saved to the cloud.');
         }
-      } catch (error) {
+      } catch {
         reportIntegrationFailure('firebase', 'load');
         setHistoryStatus('Could not connect to saved chat history. Messages may not be preserved.');
 
@@ -320,13 +323,23 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
 
     return () => {
       cancelled = true;
-      if (unsubscribe) unsubscribe();
     };
   }, [userId, businessContext, loadConversation]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (followLatest.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, isLoading]);
+  useEffect(() => {
+    if (!inputRef.current) return;
+    inputRef.current.style.height = "auto";
+    inputRef.current.style.height = Math.min(180, inputRef.current.scrollHeight) + "px";
+  }, [input]);
+  useEffect(() => {
+    try { const saved = sessionStorage.getItem("life-chat-draft:" + userId); if (saved) setInput(saved); } catch { /* Device storage is optional. */ }
+  }, [userId]);
+  useEffect(() => {
+    try { sessionStorage.setItem("life-chat-draft:" + userId, input); } catch { /* The live composer still keeps the draft. */ }
+  }, [input, userId]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -384,6 +397,8 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   };
 
   const createNewConversation = useCallback(async () => {
+    if (sendLockRef.current) { setHistoryStatus("Stop or finish the current reply before starting a new conversation."); return; }
+    followLatest.current = true; setShowJump(false);
     try {
       if (!firebaseBackend.isAvailable()) {
         setMessages([]);
@@ -406,7 +421,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       setAttachments([]);
       setAttachmentError('');
       setPendingAction(null);
-    } catch (error) {
+    } catch {
       reportIntegrationFailure('firebase', 'save');
     }
   }, [businessContext, userId]);
@@ -513,7 +528,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
           conversationId: currentConversationId || null,
         });
       }
-    } catch (error) {
+    } catch {
       reportIntegrationFailure('radar', 'request');
     }
   }, [businessContext, currentConversationId]);
@@ -618,7 +633,11 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
   };
 
   const handleSendMessage = useCallback(async (retryRequest?: RetryableChatRequest) => {
+    if (!navigator.onLine) { setHistoryStatus("You’re offline. Your text stays in the box. Reconnect and choose Send."); return; }
     if (sendLockRef.current || (!retryRequest && !input.trim() && !attachments.length)) return;
+    followLatest.current = true; setShowJump(false);
+    const requestedRevision = retryRequest?.payload?.revisionOf || revision.current;
+    revision.current = null; setEditingMessage(false);
     sendLockRef.current = true;
     setIsLoading(true);
     setFailedRequest(null);
@@ -628,7 +647,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
     setStopping(false);
     setStreamStatus('Thinking…');
     let requestPayload: Record<string, unknown> | undefined = retryRequest?.payload;
-    const outgoingAttachments = retryRequest?.attachments || attachments;
+    const outgoingAttachments = retryRequest?.attachments || (requestedRevision ? [] : attachments);
     const typedMessage = retryRequest?.userMessage.content.trim() || input.trim();
     const userMessage =
       typedMessage ||
@@ -649,13 +668,16 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       attachments: outgoingAttachments.map(({ name, type, size }) => ({ name, type, size })),
     };
 
-    if (!retryRequest) setMessages((prev) => [...prev, userMsg]);
+    if (!retryRequest && !requestedRevision) setMessages((prev) => [...prev, userMsg]);
+    if (!retryRequest && requestedRevision && (requestedRevision as { kind: string }).kind === "edit") {
+      setMessages(previous => previous.map(message => message.id === (requestedRevision as { messageId: string }).messageId ? { ...message, content: userMessage, edited: true } : message));
+    }
 
-    if (firebaseBackend.isAvailable() && currentConversationId && currentConversationId !== 'local') {
+    if (!requestedRevision && firebaseBackend.isAvailable() && currentConversationId && currentConversationId !== 'local') {
       try {
         await firebaseBackend.saveMessage(userMsg);
         if (!retryRequest) await firebaseBackend.trackEvent('message_sent', { length: userMessage.length });
-      } catch (error) {
+      } catch {
         reportIntegrationFailure('firebase', 'save');
         setHistoryStatus('Could not save your message to the cloud. Check your connection.');
       }
@@ -697,6 +719,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
           localDate: localDateKey(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
           enableTools: true,
+          ...(requestedRevision ? { revisionOf: requestedRevision } : {}),
           continueResponse: continueRequest.current,
           conversationId: currentConversationId || undefined,
       };
@@ -728,7 +751,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         },
       });
       if (firebaseBackend.getCurrentUser()?.uid !== userId) return;
-      if (!data.cancelled && !retryRequest) void captureLifeRadar(userMessage);
+      if (!data.cancelled && !retryRequest && !requestedRevision) void captureLifeRadar(userMessage);
 
       const response =
         data.message || "I received your message, but I couldn't generate a response.";
@@ -748,6 +771,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         incomplete: data.incomplete,
         cancelled: data.cancelled,
         actions: data.actions,
+        revisionOf: data.revisionOf,
       };
 
       setMessages((prev) => [...prev.filter((message) => message.id !== 'error-' + requestId && message.id !== assistantMsg.id), assistantMsg]);
@@ -763,7 +787,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       if (firebaseBackend.isAvailable() && currentConversationId && currentConversationId !== 'local') {
         try {
           await firebaseBackend.saveMessage(assistantMsg);
-        } catch (error) {
+        } catch {
           reportIntegrationFailure('firebase', 'save');
           setHistoryStatus('The reply appeared, but could not be saved to your account.');
         }
@@ -800,7 +824,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
       sendLockRef.current = false;
       inputRef.current?.focus();
     }
-  }, [input, attachments, isLoading, currentConversationId, businessContext, chatbotName, responseStyle, memoryEnabled, messages, userId, captureLifeRadar]);
+  }, [input, attachments, currentConversationId, businessContext, chatbotName, responseStyle, memoryEnabled, messages, userId, captureLifeRadar]);
 
   const stopReply = async () => {
     if (!activeRequest.current || stopping) return;
@@ -818,8 +842,9 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
     handleSendMessage();
   }, [queuedLaunch, input, isLoading, handleSendMessage]);
 
-  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const desktopKeyboard = window.matchMedia("(min-width: 768px) and (hover: hover) and (pointer: fine)").matches;
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && desktopKeyboard) {
       e.preventDefault();
       handleSendMessage();
     }
@@ -909,12 +934,13 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
             type="button"
             className="history-toggle-btn"
             aria-expanded={historyOpen}
+            disabled={isLoading}
             onClick={() => {
               setHistoryOpen((open) => !open);
               setConversationLoadError('');
             }}
           >
-            {historyOpen ? 'Close history' : 'History (' + conversations.length + ')'}
+            {historyOpen ? 'Close history' : 'History'}
           </button>
           {fullScreen && onClose ? (
             <button type="button" className="dashboard-back-btn" onClick={onClose}>
@@ -935,48 +961,18 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
         <div className="chat-history-status" role="status">{historyStatus}</div>
       )}
 
-      {historyOpen && (
-        <section className="history-browser" aria-label="Saved conversations">
-          <div className="history-browser-heading">
-            <div>
-              <strong>Saved conversations</strong>
-              <p>Select a conversation to open its saved messages.</p>
-            </div>
-            <button type="button" className="new-chat-btn" onClick={createNewConversation}>
-              + New chat
-            </button>
-          </div>
-          {conversationLoadError && (
-            <p className="history-error" role="alert">{conversationLoadError}</p>
-          )}
-          {conversations.length === 0 ? (
-            <p className="history-empty">No saved conversations found for this account.</p>
-          ) : (
-            <div className="history-list">
-              {conversations.map((conv) => (
-                <button
-                  type="button"
-                  key={conv.id}
-                  disabled={Boolean(loadingConversationId)}
-                  className={`history-item ${conv.id === currentConversationId ? 'active' : ''}`}
-                  onClick={() => void loadConversation(conv.id, conv.title)}
-                >
-                  <span className="history-item-main">
-                    <strong>{conv.title || 'Untitled conversation'}</strong>
-                    <small>{new Date(conv.updatedAt || conv.createdAt).toLocaleString()} · {conv.messageCount || 0} saved messages</small>
-                  </span>
-                  <span className="history-item-open">
-                    {loadingConversationId === conv.id ? 'Opening…' : 'Open →'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      {historyOpen && <ConversationBrowser currentId={currentConversationId} busy={isLoading || Boolean(loadingConversationId)}
+        onOpen={(id, title) => void loadConversation(id, title)} onNew={() => void createNewConversation()}
+        onRemoved={id => { if (id === currentConversationId) void createNewConversation(); }} />}
+      {conversationLoadError && <p role="alert" className="history-error">{conversationLoadError}</p>}
 
       <div className="chat-main" style={historyOpen ? { display: 'none' } : undefined}>
-        <div className="messages-wrapper">
+        <div className="messages-wrapper" ref={scrollRef} onScroll={() => {
+          const element = scrollRef.current;
+          if (!element) return;
+          const near = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+          followLatest.current = near; setShowJump(!near);
+        }}>
           <div className="messages-container">
             {messages.length === 0 ? (
               <div className="empty-state">
@@ -987,6 +983,7 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
               messages.map((msg) => (
                 <div key={msg.id} className={`message message-${msg.role}`}>
                   <div className="message-bubble">
+                    {msg.revisionOf && <small>{msg.revisionOf.kind === "edit" ? "Reply to your edited message" : "Regenerated reply"} · previous actions were not repeated</small>}
                     {msg.role === 'assistant' ? (
                       <MarkdownLite text={msg.content} />
                     ) : (
@@ -997,8 +994,9 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
                     {msg.sources?.length ? <nav aria-label="Reply sources" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
                       {msg.sources.map((source, index) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" style={{ color: '#d9c9ff', fontSize: '.8rem', textDecoration: 'underline' }}>{index + 1}. {source.title}</a>)}
                     </nav> : null}
+                    {msg.edited && <small>Edited</small>}
                     {!isLoading && (msg.incomplete || msg.cancelled) && <button type="button" onClick={() => {
-                      continueRequest.current = true; setInput('Continue this incomplete answer from where it stopped. Do not repeat completed actions:\n' + msg.content.slice(-1200)); setQueuedLaunch(true);
+                      revision.current = null; setEditingMessage(false); continueRequest.current = true; setInput('Continue this incomplete answer from where it stopped. Do not repeat completed actions:\n' + msg.content.slice(-1200)); setQueuedLaunch(true);
                     }}>Continue</button>}
                     {msg.attachments?.length ? (
                       <div className="message-attachments">
@@ -1016,6 +1014,18 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
                         onUpdate={(callId, patch) => updateMessageAction(msg.id, callId, patch)}
                       />
                     ) : null}
+                    <div className="message-controls">
+                      <CopyButton text={msg.content} label="Copy message" />
+                      {msg.role === "assistant" && msg.userId !== "system" && <button type="button" disabled={isLoading || Boolean(input.trim()) || attachments.length > 0} title="Generate another written reply without repeating actions. Finish your draft first." onClick={() => {
+                        revision.current = { kind: "regenerate", messageId: msg.id };
+                        setInput("Generate another written answer to the saved question."); setQueuedLaunch(true);
+                      }}>Regenerate</button>}
+                      {msg.role === "user" && messages.filter(message => message.role === "user").at(-1)?.id === msg.id &&
+                        <button type="button" disabled={isLoading} onClick={() => {
+                          if (input.trim() && !window.confirm("Replace your unsent text with your last message?")) return;
+                          revision.current = { kind: "edit", messageId: msg.id }; setEditingMessage(true); setInput(msg.content); inputRef.current?.focus();
+                        }}>Edit and resend</button>}
+                    </div>
                   </div>
                 </div>
               ))
@@ -1034,6 +1044,11 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
           </div>
         </div>
 
+        {showJump && !historyOpen && <button type="button" className="jump-latest" onClick={() => {
+          followLatest.current = true; setShowJump(false);
+          scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "auto" });
+        }}>Jump to latest ↓</button>}
+        {editingMessage && <p role="status">Editing your last message. Resending generates a new reply only; previous actions are not repeated. <button type="button" onClick={() => { revision.current = null; setEditingMessage(false); setInput(""); }}>Cancel edit</button></p>}
         {pendingAction && pendingAction.type && pendingAction.type !== 'chat' && (
           <div className="action-card">
             <div className="action-mark">
@@ -1171,23 +1186,25 @@ export const AdvancedConversationalChat: React.FC<AdvancedChatProps> = ({
               {isListening ? '🔴' : '🎤'}
             </button>
 
-            <input
+            <textarea
               id="message-input"
               name="message-input"
               ref={inputRef}
-              type="text"
+              rows={1}
+              aria-label="Message assistant"
               placeholder={'Message ' + chatbotName}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyPress}
               disabled={isLoading}
-              maxLength={2000}
+              maxLength={60000}
             />
 
             <button
               className="send-btn"
+              aria-label="Send message"
               onClick={() => void handleSendMessage()}
-              disabled={(!input.trim() && !attachments.length) || isLoading}
+              disabled={(!input.trim() && !attachments.length) || isLoading || !online}
               type="button"
             >
               ➤
@@ -1398,6 +1415,7 @@ const styles = `
   }
 
   .messages-wrapper {
+    overflow-anchor: none;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -1406,6 +1424,7 @@ const styles = `
   }
 
   .messages-container {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -1691,7 +1710,11 @@ const styles = `
     display: none;
   }
 
-  .input-wrapper input {
+  .input-wrapper textarea {
+    resize: none;
+    max-height: 180px;
+    min-height: 44px;
+    line-height: 1.45;
     flex: 1;
     min-width: 0;
     background: transparent;

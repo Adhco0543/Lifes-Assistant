@@ -5,6 +5,7 @@ import { dark } from "@clerk/themes";
 import { useLocation } from "wouter";
 import { backend } from "../lib/backend";
 import { setSessionRefresher } from "../lib/authenticatedFetch";
+import PrivacyControls from "./PrivacyControls";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const clerkPubKey = publishableKeyFromHost(
@@ -26,12 +27,22 @@ function SessionBridge({ children }: { children: ReactNode }) {
   const previous = useRef<string | null | undefined>(undefined);
   const [readyFor, setReadyFor] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState("");
+  const [removalPending, setRemovalPending] = useState(false);
+  useEffect(() => {
+    const pending = () => setRemovalPending(true);
+    window.addEventListener("life-account-removal-pending", pending);
+    return () => window.removeEventListener("life-account-removal-pending", pending);
+  }, []);
   useEffect(() => () => backend.setAuthUser(null), []);
   useEffect(() => {
     if (!isLoaded) return;
     let active = true;
     void backend.initialize().then(() => {
       if (!active) return;
+      if (backend.getCurrentUser()?.deletionPending) {
+        backend.setAuthUser(backend.getCurrentUser(), async () => { await signOut({ redirectUrl: basePath || "/" }); });
+        setRemovalPending(true); setReadyFor(user?.id ?? null); return;
+      }
       // The signed server test cookie is deliberately separate from Clerk accounts.
       const testUser = import.meta.env.DEV && backend.getCurrentUser()?.uid.startsWith("test_");
       if (!user && testUser && previous.current === undefined) { setReadyFor(null); return; }
@@ -49,6 +60,7 @@ function SessionBridge({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => setError("Sign-in is temporarily unavailable. You can still explore the isolated demo."), 15000);
     return () => clearTimeout(timer);
   }, [isLoaded]);
+  if (removalPending) return <main style={{ padding: 24, maxWidth: 700, margin: "auto", color: "#eee" }}><h1>Account removal</h1><PrivacyControls pending /><button type="button" onClick={() => void backend.logout().finally(() => window.location.assign(import.meta.env.BASE_URL))}>Sign out</button></main>;
   if (error) return <main style={{ padding: 32, background: "#212121", color: "#f4f4f4", minHeight: "100dvh" }}>
     <p role="alert">{error}</p><button onClick={() => window.location.reload()}>Retry sign-in</button>{" "}
     <a style={{ color: "#fbefd2" }} href={`${basePath}/demo`}>Explore the demo</a>

@@ -78,7 +78,7 @@ export default function LifeAssistantHome({
 
   const orderedActions = useMemo(() => {
     return getVisibleTools(preferences, QUICK_ACTIONS);
-  }, [preferences.mode, preferences.tool_overrides]);
+  }, [preferences]);
   const coreActions = orderedActions.filter((action) => MODE_TOOL_ORDER[preferences.mode].includes(action.id) || preferences.tool_overrides.pinned.includes(action.id));
 
   useEffect(() => {

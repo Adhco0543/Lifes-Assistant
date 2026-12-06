@@ -1,17 +1,19 @@
-import { type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
-import HomePage from '@/app/page';
-import PublicDemoPage from '@/app/demo/page';
-import DashboardPage from '@/app/dashboard/page';
-import OnboardingPage from '@/app/onboarding/page';
-import TestPage from '@/app/test/page';
+import LoadingSkeleton from '@/components/LoadingSkeleton';
+import { OfflineBanner, OfflineShell } from '@/components/Connectivity';
 import NotFound from '@/app/not-found';
 import AppError from '@/app/error';
 import type { ErrorFallbackProps } from '@/components/error-boundary';
 import { ManagedAuth, Show } from "@/components/ManagedAuth";
 import AuthForm from "@/components/AuthForm";
 import { Redirect } from "wouter";
+const HomePage = lazy(() => import('@/app/page'));
+const PublicDemoPage = lazy(() => import('@/app/demo/page'));
+const DashboardPage = lazy(() => import('@/app/dashboard/page'));
+const OnboardingPage = lazy(() => import('@/app/onboarding/page'));
+const LegalPage = lazy(() => import('@/app/LegalPage'));
 
 function RouteErrorFallback({ error, resetError }: ErrorFallbackProps) {
   return <AppError error={error} reset={resetError} />;
@@ -30,7 +32,6 @@ function Router() {
         <Route path="/demo" component={PublicDemoPage} />
         <Route path="/dashboard" component={DashboardPage} />
         <Route path="/onboarding" component={OnboardingPage} />
-        <Route path="/test" component={TestPage} />
         <Route component={NotFound} />
       </Switch>
     </RoutedErrorBoundary>
@@ -45,14 +46,17 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 function App() {
   return (
     <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-      <SessionRoutes />
+      <Suspense fallback={<LoadingSkeleton />}><SessionRoutes /></Suspense>
     </WouterRouter>
   );
 }
 function SessionRoutes() {
   const [location] = useLocation();
+  const [startedOffline] = useState(!navigator.onLine);
+  if (startedOffline) return <OfflineShell />;
+  if (/^\/(privacy|terms)\/?$/.test(location)) return <LegalPage kind={location.includes("privacy") ? "privacy" : "terms"} />;
   // Public fictional data must not initialize auth, sweep a workspace or poll APIs.
-  return /^\/demo\/?$/.test(location) ? <PublicDemoPage /> : <ManagedAuth><Router /></ManagedAuth>;
+  return <><OfflineBanner />{/^\/demo\/?$/.test(location) ? <PublicDemoPage /> : <ManagedAuth><Router /></ManagedAuth>}</>;
 }
 
 export default App;

@@ -1,6 +1,7 @@
 import React from "react";
 import { SignIn, SignUp } from "@clerk/react";
 import { useLocation } from "wouter";
+import { LegalLinks } from "./PrivacyControls";
 
 interface AuthFormProps { onSuccess?: () => void; initialMode?: "login" | "signup" }
 export const AuthForm: React.FC<AuthFormProps> = ({ initialMode = "login" }) => {
@@ -13,6 +14,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ initialMode = "login" }) => 
   return (
     <div className="auth-form-container">
       <div className="auth-form">
+        <LegalLinks />
         {signIn ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
           : signUp ? <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
           : <>

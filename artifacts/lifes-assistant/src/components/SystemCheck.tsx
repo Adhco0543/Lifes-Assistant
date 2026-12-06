@@ -39,7 +39,6 @@ export default function SystemCheck() {
         return;
       }
 
-      const token = user.uid;
       const response = await fetch('/api/system-status', {
         cache: 'no-store',
         credentials: "same-origin",

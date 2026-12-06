@@ -19,6 +19,7 @@ export type BlockNode =
   | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; children: InlineNode[] }
   | { type: 'list'; ordered: boolean; start: number; items: InlineNode[][] }
   | { type: 'code'; language: string; text: string }
+  | { type: 'table'; headers: InlineNode[][]; rows: InlineNode[][][] }
   | { type: 'quote'; children: InlineNode[] }
   | { type: 'rule' };
 
@@ -164,6 +165,19 @@ export function parseMarkdown(source: string): BlockNode[] {
   let index = 0;
   while (index < lines.length) {
     const line = lines[index];
+    const cells = (value: string) => value.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, "|"));
+    if (line.includes("|") && index + 1 < lines.length && cells(lines[index + 1]).every(cell => /^:?-{3,}:?$/.test(cell)) && cells(lines[index + 1]).length === cells(line).length) {
+      flushParagraph();
+      const headers = cells(line).map(parseInline);
+      const rows: InlineNode[][][] = [];
+      index += 2;
+      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+        const row = cells(lines[index++]);
+        rows.push(headers.map((_, column) => parseInline(row[column] || "")));
+      }
+      blocks.push({ type: "table", headers, rows });
+      continue;
+    }
 
     const fence = line.match(FENCE);
     if (fence) {
@@ -268,6 +282,7 @@ export function markdownToPlainText(source: string): string {
     .map((block) => {
       if (block.type === 'rule') return '';
       if (block.type === 'code') return block.text;
+      if (block.type === 'table') return [block.headers, ...block.rows].map(row => row.map(inlineToText).join(" | ")).join("\n");
       if (block.type === 'list') {
         return block.items.map((item, idx) => (block.ordered ? block.start + idx + '. ' : '• ') + inlineToText(item)).join('\n');
       }

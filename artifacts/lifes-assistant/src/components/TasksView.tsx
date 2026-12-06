@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 
 interface TasksViewProps {
@@ -37,14 +37,14 @@ export const TasksView: React.FC<TasksViewProps> = ({ userId }) => {
   const [mode, setMode] = useState<'checking' | 'cloud' | 'local'>('checking');
   const [status, setStatus] = useState('');
 
-  const saveLocal = (next: LocalTask[]) => {
+  const saveLocal = useCallback((next: LocalTask[]) => {
     setTasks(next);
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
       // Local fallback is best-effort.
     }
-  };
+  }, [storageKey]);
 
   useEffect(() => {
     let active = true;
@@ -199,7 +199,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ userId }) => {
     return () => {
       active = false;
     };
-  }, [storageKey]);
+  }, [storageKey, userId, saveLocal]);
 
   const openCount = useMemo(() => tasks.filter((task) => task.status === 'open').length, [tasks]);
   const doneCount = tasks.length - openCount;

@@ -11,8 +11,13 @@ import { requireSession } from "./lib/request-session";
 import documentRouter from "./routes/documents";
 import { DocumentStoreError } from "./lib/document-store";
 import assistantRouter from "./routes/assistant";
+import accountRouter from "./routes/account";
+import conversationRouter from "./routes/conversations";
+import { AccountDeletionError } from "./lib/account-lifecycle";
+import { securityHeaders } from "../../../config/security-headers.mjs";
 
 const app: Express = express();
+app.use((_req, res, next) => { res.set(securityHeaders(process.env.NODE_ENV !== "production")); next(); });
 
 app.use(
   pinoHttp({
@@ -44,14 +49,14 @@ app.use(
   })),
 );
 app.use("/api", requireSession);
-app.use("/api", express.json({ limit: "4mb", type: "application/json" }), documentRouter, assistantRouter);
+app.use("/api", express.json({ limit: "4mb", type: "application/json" }), documentRouter, assistantRouter, accountRouter, conversationRouter);
 app.use("/api", express.raw({ type: () => true, limit: "26mb" }), importedRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
 app.use(((error, _req, res, _next) => {
-  if (error instanceof DocumentStoreError) {
+  if (error instanceof DocumentStoreError || error instanceof AccountDeletionError) {
     res.status(error.status).json({ error: error.message });
     return;
   }

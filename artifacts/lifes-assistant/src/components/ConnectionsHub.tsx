@@ -83,7 +83,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
 
     setBusy('google-test');
     try {
-      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/google/test', {
         method: 'POST',
         headers: {
@@ -124,7 +123,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
 
     setBusy('github-test');
     try {
-      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/github/test', {
         method: 'POST',
         headers: {
@@ -331,7 +329,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setMessage('Opening GitHub authorization…');
 
     try {
-      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/github/start', {
         method: 'POST',
         headers: {
@@ -367,7 +364,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setBusy('github-disconnect');
     try {
       if (github.sealedBundle) {
-        const token = firebaseBackend.getCurrentUser()?.uid;
         const response = await fetch('/api/integrations/github/revoke', {
           method: 'POST',
           headers: {
@@ -431,7 +427,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     }
 
     try {
-      const token = firebaseBackend.getCurrentUser()?.uid;
       const response = await fetch('/api/integrations/google/start', {
         method: 'POST',
         headers: {
@@ -467,7 +462,6 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
     setBusy('google-disconnect');
     try {
       if (google.sealedBundle) {
-        const token = firebaseBackend.getCurrentUser()?.uid;
         const response = await fetch('/api/integrations/google/revoke', {
           method: 'POST',
           headers: {
@@ -732,7 +726,7 @@ export default function ConnectionsHub({ userId }: { userId: string }) {
               <p>
                 Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in Replit Secrets, and use this authorization callback URL:
               </p>
-              <code>{status.github?.callbackUrl || 'https://lifes-assistant.vercel.app/api/integrations/github/callback'}</code>
+              <code tabIndex={0}>{status.github?.callbackUrl || 'Callback URL available when the server is reachable.'}</code>
             </div>
           )}
 

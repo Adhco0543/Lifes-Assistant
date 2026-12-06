@@ -72,35 +72,6 @@ export function TranscriptViewer({
     setHighlights([]);
   };
 
-  const getHighlightedText = () => {
-    const text = editedText || transcript.text;
-    if (highlights.length === 0) return text;
-
-    const result = [];
-    let lastIndex = 0;
-
-    const sortedHighlights = [...highlights].sort((a, b) => a.start - b.start);
-
-    for (const hl of sortedHighlights) {
-      if (hl.start > lastIndex) {
-        result.push(text.substring(lastIndex, hl.start));
-      }
-      result.push(
-        `<span style="background: ${hl.color}; padding: 2px 4px;">${text.substring(
-          hl.start,
-          hl.end
-        )}</span>`
-      );
-      lastIndex = hl.end;
-    }
-
-    if (lastIndex < text.length) {
-      result.push(text.substring(lastIndex));
-    }
-
-    return result.join("");
-  };
-
   const confidenceColor =
     transcript.confidence! >= 80 ? "#4caf50" : transcript.confidence! >= 60 ? "#ffc107" : "#ff6b6b";
 

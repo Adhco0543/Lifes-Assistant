@@ -41,8 +41,18 @@ async function completedReply(response) {
   assert.ok(done, "A final stream result must be received.");
   return done.data;
 }
+const phone = process.env.APP_TEST_PHONE === "true";
+const normalViewport = phone ? { width: 360, height: 800 } : { width: 1280, height: 900 };
+async function openSidebar(page) {
+  await page.locator(".sidebar").waitFor({ state: "attached" });
+  if (phone && !(await page.locator(".sidebar").getAttribute("class")).includes("open")) await page.getByRole("button", { name: "Open menu", exact: true }).click();
+}
+async function send(page, input) {
+  if (phone) await page.getByRole("button", { name: "Send message", exact: true }).click();
+  else await input.press("Enter");
+}
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ viewport: normalViewport, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   const page = await context.newPage();
   await page.addInitScript(() => {
     const originalFetch = window.fetch;
@@ -88,7 +98,8 @@ try {
   await page.goto(`${baseURL}/not-a-real-page`);
   await page.getByText("404", { exact: true }).waitFor();
   await page.goto(`${baseURL}/test`);
-  await page.waitForURL(`${baseURL}/`);
+  await page.getByText("404", { exact: true }).waitFor();
+  await page.goto(`${baseURL}/`);
   await page.getByRole("heading", { name: "Welcome Back" }).waitFor();
   console.info("PASS: unsigned demo interactions, zero demo API calls, desktop/mobile layout, 404, and unsigned home.");
 
@@ -101,7 +112,7 @@ try {
   assert.equal(configurationResponse.status(), 200);
   const configuration = await configurationResponse.json();
   assert.equal(configuration.github.callbackUrl, `${baseURL}/api/integrations/github/callback`);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize(normalViewport);
   await page.goto(`${baseURL}/dashboard`);
   await page.getByRole("button", { name: /Mix of both/ }).click({ timeout: 45000 });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -112,6 +123,7 @@ try {
     if (await skip.isEnabled()) await skip.click();
     else await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
+  await openSidebar(page);
   await page.getByRole("button", { name: "New conversation", exact: false }).waitFor({ timeout: 45000 });
   console.info("PASS: fresh fictional account completed onboarding and saved mixed mode.");
   await page.getByRole("button", { name: "New conversation", exact: false }).click();
@@ -119,7 +131,7 @@ try {
   await input.waitFor();
   await input.fill("Reply in one short sentence containing the words release check.");
   const firstReply = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.message === "Reply in one short sentence containing the words release check.", { timeout: 120000 });
-  await input.press("Enter");
+  await send(page, input);
   const reply = await firstReply;
   assert.equal(reply.status(), 200);
   assert.match(reply.headers()["content-type"], /text\/event-stream/);
@@ -130,17 +142,39 @@ try {
   const title = `Release smoke task ${Date.now()}`;
   await input.fill(`Create exactly one task named "${title}", normal priority, with no project and no due date. Use your create_task tool now, then confirm it was saved.`);
   const taskReply = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.message?.includes(title), { timeout: 120000 });
-  await input.press("Enter");
+  await send(page, input);
   const taskResponse = await taskReply;
   assert.equal(taskResponse.status(), 200);
   const taskBody = await completedReply(taskResponse);
   assert.ok(taskBody.actions?.some(action => action.status === "done"), "A real tool action must be completed.");
   await page.waitForFunction(() => !document.querySelector("#message-input")?.disabled);
   console.info(`PASS: signed-in real AI reply and completed task tool call (${taskBody.model}).`);
+  const taskIds = async () => {
+    const response = await page.context().request.get(`${baseURL}/api/documents?collectionPath=records&limit=200`);
+    assert.equal(response.status(), 200);
+    return (await response.json()).documents.filter(document => document.data.kind === "task").map(document => document.id).sort();
+  };
+  const beforeRevision = await taskIds();
+  assert.equal(beforeRevision.length, 1);
+  const regenerated = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.revisionOf?.kind === "regenerate", { timeout: 120000 });
+  await page.getByRole("button", { name: "Regenerate", exact: true }).last().click();
+  const regeneration = await completedReply(await regenerated);
+  assert.equal(regeneration.actions?.length || 0, 0);
+  assert.deepEqual(await taskIds(), beforeRevision);
+  await page.waitForFunction(() => !document.querySelector("#message-input")?.disabled);
+  await page.getByRole("button", { name: "Edit and resend", exact: true }).click();
+  await input.fill("Summarize the saved fictional task in one sentence. Do not change it.");
+  const edited = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.revisionOf?.kind === "edit", { timeout: 120000 });
+  await send(page, input);
+  const editReply = await completedReply(await edited);
+  assert.equal(editReply.actions?.length || 0, 0);
+  assert.deepEqual(await taskIds(), beforeRevision);
+  await page.waitForFunction(() => !document.querySelector("#message-input")?.disabled);
+  console.info("PASS: real Regenerate and Edit/resend replies; the task IDs stayed unchanged and neither revision repeated a tool action.");
   const webPrompt = "Search the web for the official PostgreSQL full-text search documentation. Reply in one short sentence with a source citation.";
   await input.fill(webPrompt);
   const webReply = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.message === webPrompt, { timeout: 120000 });
-  await input.press("Enter");
+  await send(page, input);
   const webData = await completedReply(await webReply);
   assert.ok(webData.sources?.length > 0, "Real provider citations must reach the browser.");
   await page.getByRole("navigation", { name: "Reply sources" }).last().getByRole("link").first().waitFor();
@@ -149,7 +183,7 @@ try {
   const stopPrompt = "Write a long numbered list of 100 fictional garden planning suggestions, with a full sentence for every item. This is a streaming cancellation test; do not use tools.";
   await input.fill(stopPrompt);
   const stoppedReply = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat" && response.request().postDataJSON()?.message === stopPrompt, { timeout: 120000 });
-  await input.press("Enter");
+  await send(page, input);
   await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   const streamingResponse = await stoppedReply;
   await page.screenshot({ path: "generated-artifacts/stage2-streaming-desktop.png" });
@@ -165,21 +199,25 @@ try {
   assert.ok(sendBounds && sendBounds.x >= 0 && sendBounds.x + sendBounds.width <= 390, "The mobile Send button must fit inside the viewport.");
   await page.screenshot({ path: "generated-artifacts/stage2-stopped-mobile.png" });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize(normalViewport);
+  await openSidebar(page);
   await page.locator(".sidebar").getByRole("button", { name: /Tasks/ }).click();
   await page.locator(".task-title").filter({ hasText: title }).waitFor();
   await page.screenshot({ path: "generated-artifacts/signed-in-tasks-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   await page.screenshot({ path: "generated-artifacts/signed-in-tasks-mobile.png" });
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize(normalViewport);
+  await openSidebar(page);
   await page.locator(".sidebar").getByRole("button", { name: /Action ledger/i }).click();
   await page.getByText(title, { exact: false }).first().waitFor();
   await page.screenshot({ path: "generated-artifacts/signed-in-ledger-desktop.png" });
   await page.reload();
+  await openSidebar(page);
   await page.locator(".sidebar").getByRole("button", { name: /^.*Chat$/ }).click({ timeout: 45000 });
   await page.getByText(title, { exact: false }).first().waitFor();
   console.info("PASS: task visible in Tasks and Action Ledger; conversation survived reload.");
+  await openSidebar(page);
   await page.locator(".sidebar").getByRole("button", { name: /Memory/ }).click();
   const searchToggle = page.getByRole("checkbox", { name: /Allow live web search/ });
   await searchToggle.waitFor();
@@ -201,11 +239,13 @@ try {
   await page.getByRole("button", { name: "Forget", exact: true }).click();
   await page.getByRole("button", { name: "Confirm forget", exact: true }).click();
   await page.getByText("No persistent memories yet.", { exact: true }).waitFor();
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize(normalViewport);
   console.info("PASS: real PostgreSQL-backed memory add/edit/forget and per-user search toggle.");
   const secondTab = await page.context().newPage();
   await secondTab.goto(`${baseURL}/dashboard`);
+  await openSidebar(secondTab);
   await secondTab.getByRole("button", { name: /New conversation/ }).waitFor({ timeout: 45000 });
+  await openSidebar(page);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("heading", { name: "Welcome Back" }).waitFor();
   await secondTab.getByRole("heading", { name: "Welcome Back" }).waitFor({ timeout: 10000 });

@@ -19,3 +19,4 @@
 
 export * from "./user-documents";
 export * from "./assistant-usage";
+export * from "./account-deletion";

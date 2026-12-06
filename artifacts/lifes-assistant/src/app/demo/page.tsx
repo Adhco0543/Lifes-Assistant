@@ -25,7 +25,7 @@ const radarByMode: Record<Mode, RadarItem[]> = {
   ],
 };
 
-function sampleReply(mode: Mode, prompt: string) {
+function sampleReply(mode: Mode) {
   if (mode === 'business') {
     return `You have two business loops to handle: finish the kitchen quote and confirm tomorrow’s site visit. I’d start with the site confirmation because the client is waiting, then finish the quote while the notes are fresh.`;
   }
@@ -205,7 +205,7 @@ export default function PublicDemoPage() {
           {chatPrompt && <section className="chat-panel" id="demo-chat">
             <div className="chat-head"><span className="assistant-avatar">✦</span><div><strong>Life’s Assistant</strong><small>Sample conversation</small></div><button onClick={() => setChatPrompt('')} aria-label="Close sample chat">×</button></div>
             <div className="user-message">{chatPrompt}</div>
-            <div className="assistant-message">{sampleReply(mode, chatPrompt)}<div><button onClick={() => setExpandedId(radarItems[0].id)}>Show me the first item →</button></div></div>
+            <div className="assistant-message">{sampleReply(mode)}<div><button onClick={() => setExpandedId(radarItems[0].id)}>Show me the first item →</button></div></div>
           </section>}
 
           <footer><span>Life’s Assistant</span><span>Preview link · no account needed</span><a href="/">Open sign-in page →</a></footer>
