@@ -51,10 +51,11 @@ describe("daily-use markdown and data controls", () => {
     expect(screen.getByLabelText("Scrollable code").tagName).toBe("PRE");
     expect(document.querySelector("script")).toBeNull();
   });
-  it("renders public legal drafts and explicit owner placeholders without API requests", () => {
+  it("renders public legal drafts with supplied operator details and no API requests", () => {
     render(<LegalPage kind="privacy" />);
     expect(screen.getByRole("heading", { name: "Privacy policy", level: 1 })).toBeTruthy();
-    expect(screen.getByText(/Owner business name/)).toBeTruthy();
+    expect(screen.getByText(/Whiskey Bent and Hell Bound LLC \(WBHB\)/)).toBeTruthy();
+    expect(screen.getByText("adh@wbhb666.com")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Terms of use" })).toBeTruthy();
     expect(request).not.toHaveBeenCalled();
   });

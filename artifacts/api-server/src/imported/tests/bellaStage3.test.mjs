@@ -99,7 +99,7 @@ after(async () => {
   for (const [key, value] of Object.entries(env)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
 });
 run("all new life routes require a verified server-side session", async () => {
-  for (const [path, method] of [["/life", "GET"], ["/life/command", "POST"], ["/life/tailoring/propose", "POST"], ["/life/notifications", "GET"], ["/life/notifications", "POST"], ["/life/reminders/sweep", "POST"]]) {
+  for (const [path, method] of [["/life", "GET"], ["/life/command", "POST"], ["/life/tailoring/propose", "POST"], ["/life/stage4/propose", "POST"], ["/life/research", "POST"], ["/life/mail/options", "GET"], ["/life/notifications", "GET"], ["/life/notifications", "POST"], ["/life/reminders/sweep", "POST"]]) {
     assert.equal((await fetch(base + path, { method, ...(method === "POST" ? { headers: { "content-type": "application/json" }, body: "{}" } : {}) })).status, 401, path);
   }
 });
