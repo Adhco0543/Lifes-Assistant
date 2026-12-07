@@ -55,10 +55,16 @@ export default function PublicDemoPage() {
   const [draftText, setDraftText] = useState('');
   const [editingDraft, setEditingDraft] = useState(false);
   const [handledIds, setHandledIds] = useState<string[]>([]);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ message: string; undoId?: string } | null>(null);
   const [awayOpen, setAwayOpen] = useState(true);
   const [chatPrompt, setChatPrompt] = useState('');
   const [transitioning, setTransitioning] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const tools = toolsByMode[mode];
   const radarItems = radarByMode[mode];
@@ -71,7 +77,7 @@ export default function PublicDemoPage() {
     setExpandedId('');
     setDraftingId('');
     setHandledIds([]);
-    setToast('');
+    setToast(null);
     window.setTimeout(() => setTransitioning(false), 360);
   };
 
@@ -99,14 +105,22 @@ export default function PublicDemoPage() {
     setHandledIds((items) => items.includes(id) ? items : [...items, id]);
     setExpandedId('');
     setDraftingId('');
-    setToast(message);
-    window.setTimeout(() => setToast(''), 8000);
+    setToast({ message, undoId: id });
   };
 
   const undoHandled = (id: string) => {
     setHandledIds((items) => items.filter((item) => item !== id));
     setExpandedId(id);
-    setToast('');
+    setToast(null);
+  };
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(draftText);
+      setToast({ message: 'Draft copied. Nothing was sent.' });
+    } catch {
+      setToast({ message: 'Clipboard unavailable. Use Edit to select and copy the draft manually.' });
+    }
   };
 
   return (
@@ -184,8 +198,8 @@ export default function PublicDemoPage() {
                         <small>DRAFT</small>
                         {editingDraft ? <textarea value={draftText} onChange={(event) => setDraftText(event.target.value)} aria-label="Edit reply draft" /> : <p>{draftText}</p>}
                         <div className="draft-actions">
-                          <button className="primary" onClick={() => finishLoop(item.id, 'Marked as sent (demo)')}>Send</button>
-                          <button onClick={async () => { try { await navigator.clipboard.writeText(draftText); finishLoop(item.id, 'Reply copied'); } catch { setToast('Clipboard unavailable. Use Edit to select and copy the draft manually.'); } }}>Copy</button>
+                          <button className="primary" onClick={() => finishLoop(item.id, 'Demo complete. No email was sent.')}>Simulate send</button>
+                          <button onClick={copyDraft}>Copy</button>
                           <button onClick={() => setEditingDraft(true)}>Edit</button>
                           <button onClick={() => { setDraftingId(''); setEditingDraft(false); }}>Cancel</button>
                         </div>
@@ -198,7 +212,7 @@ export default function PublicDemoPage() {
             </div>
           </section>
 
-          {toast && <div className="toast" role="status"><span>{toast}</span>{handledIds.includes('jamie') && <button onClick={() => undoHandled('jamie')}>Undo</button>}</div>}
+          {toast && <div className="toast" role="status"><span>{toast.message}</span>{toast.undoId && <button onClick={() => { if (toast.undoId) undoHandled(toast.undoId); }}>Undo</button>}</div>}
 
           <section className={`tools ${transitioning ? 'mode-changing' : ''}`}>
             <div className="section-head"><div><div className="eyebrow">YOUR TOOLS</div><h2>Start with what matters</h2></div><span className="mode-caption">{mode === 'business' ? 'Business mode' : 'Everyday mode'}</span></div>
