@@ -14,6 +14,8 @@ export const inventoryItem = z.object({
   id: id.optional(), label: text().pipe(z.string().min(1)), onHand: z.number().min(0).max(1e9), unit: text(30).default(""),
   reorderAt: z.number().min(0).max(1e9), orderAmount: z.number().positive().max(1e9).default(1),
   supplier: text().default(""), cost: z.number().min(0).max(1e9).nullable().default(null), location: text().default(""),
+  /** Server-computed; accepted from saved records but recalculated on every save. */
+  lowStockEpisode: z.number().int().min(0).max(1e9).optional(),
 }).strict();
 export const inventorySchema = z.object({ id: id.optional(), version, title: text().pipe(z.string().min(1)), items: z.array(inventoryItem).max(200) }).strict();
 export const routineSchema = z.object({

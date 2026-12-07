@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 import { useOptionalLife } from './life/LifeContext';
+import { STAGE4_PREVIEW } from '../lib/featureFlags';
 
 type SearchItem = {
   id: string;
@@ -28,7 +29,7 @@ const destinationForKind = (kind: string) => {
   if (kind === 'person') return 'people';
   if (kind === 'project') return 'projects';
   if (kind === 'inventory' || kind === 'inventory_adjustment') return 'inventory';
-  if (kind === 'routine' || kind === 'routine_run' || kind === 'meal_plan') return 'household';
+  if (STAGE4_PREVIEW && (kind === 'routine' || kind === 'routine_run' || kind === 'meal_plan')) return 'household';
   if (kind === 'email_draft') return 'email';
   if (kind === 'brief') return 'brief';
   return 'receipts';

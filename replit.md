@@ -15,12 +15,13 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 - Managed workflows: `artifacts/lifes-assistant: web` and `artifacts/api-server: API Server`. They supply ports/base paths; do not create duplicate servers.
 - `pnpm run typecheck` — all packages.
 - `pnpm lint` — ESLint with `--max-warnings 0`; inherited warnings were fixed, not suppressed.
-- `pnpm test` — **145 backend/contract tests + 35 frontend tests = 180 passed** in the Stage 3 verification. Database contract tests use reserved fictional `test_db_` owners and clean up only their own rows. They skip without a development database or in a production/published process; provider calls in these tests are mocked and remote transports are blocked.
+- `pnpm test` — **157 backend/contract tests + 35 frontend tests = 192 passed** in the Stage 4 verification. Database contract tests use reserved fictional `test_db_` owners and clean up only their own rows. They skip without a development database or in a production/published process; provider calls in these tests are mocked and remote transports are blocked.
 - `PORT=24387 BASE_PATH=/ pnpm --filter @workspace/lifes-assistant run build` — frontend production build.
 - `NODE_ENV=production pnpm --filter @workspace/api-server run build` — API production build.
 - `pnpm test:app` — workspace-only desktop and phone Playwright smoke. Uses fictional accounts **and real Replit AI calls**, which consume AI usage. Exercises onboarding, streamed chat, task tools, reply-only regeneration/editing, citations, Stop/Continue, Tasks, Ledger, reload, memory, preferences and two-tab sign-out. Then checks keyboard/accessibility, conversation/privacy operations, offline drafts and a bounded local production-PWA fixture. See the release document for actual results, not just intended coverage.
 - `pnpm test:viewport` — focused short-window regression at 390×560, 360×520, 844×390, 1280×560, 1024×600 and 390×844 with doubled computed text sizes. All seven onboarding actions must be inside the visible viewport and hit-test uncovered **before** clicking, without auto-scroll masking a clipped footer. Also checks auth actions without submitting signup, legal/panel/dialog/account action reachability and a simulated software-keyboard viewport. Uses fictional development accounts; optional AI acknowledgements are intercepted, not sent. `test:app` runs this plus real signed-in AI smoke at all six sizes.
 - `pnpm test:stage3` — reviewed receptionist/carpenter setup, different home shortcuts, real-AI grocery list and check-off, timed in-app reminder, confirmed call-back tracker and logged entry, and estimated materials converted into an unpriced quote. This is not a throughput benchmark: real-AI chat actions are paced 30 seconds apart because the integration returned upstream `429 RATELIMIT_EXCEEDED` during unpaced runs. Models and app usage protections were not weakened.
+- `node tests/bella-stage4-smoke.mjs` — shipped Stage 4 screens (situation planner, inventory, mail-app handoff, Look it up) with one fictional account and two paced real-AI requests; also checks unshipped screens stay hidden.
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate OpenAPI request/Zod output; unused React-query client generation was removed.
 - `pnpm --filter @workspace/db run push` — development schema only; never point this at production without separate approval.
 - Read [docs/RELEASE_CANDIDATE.md](docs/RELEASE_CANDIDATE.md) for actual results, limitations and optional setup.
@@ -59,7 +60,7 @@ Existing personal/business assistant for chat, planning, tasks, quotes, notes, p
 - Copy, code-copy, markdown tables, scrollable code, stable reading position and Jump to latest are supported. Regenerate and last-message Edit/resend preserve existing receipts; the server disables tools/attachments for revisions so old actions are never repeated.
 - Conversations support server-scoped search, rename, pin and confirmed deletion. Deletion atomically removes messages and linked retry caches, not task records or Ledger receipts. First exchanges get short titles unless manually renamed.
 - Privacy exports a consistent account-only JSON snapshot, including usage and encrypted connection blobs. Exact typed account removal deletes PostgreSQL content and the managed sign-in identity, with blocked/retryable recovery if the provider is unavailable. Old-account export/deletion completions cannot affect a newly switched account.
-- Public `/privacy` and `/terms` are plain-language **drafts with marked owner business/contact placeholders**. Fill and review them before any public release or store submission.
+- Public `/privacy` and `/terms` name the owner as **Whiskey Bent and Hell Bound LLC (WBHB)**, contact `adh@wbhb666.com`. Keep these exact unless the owner changes them; have the text reviewed before any store submission.
 - Production service worker caches only generic shell/static assets, never API/private/auth responses. Vite preview does not register it. The offline shell and install hints do not promise automatic sending or a native iOS release.
 - Shared dark-theme contrast/focus/touch rules, keyboard drawer behavior and responsive layouts are checked by automated browser audits. Real screen-reader/device certification remains a separate limitation.
 - Chat and estimator are separate lazy chunks. Static skeletons replace blank lazy-loading states. API/frontend headers include CSP, HSTS, nosniff, referrer policy and frame-ancestors; development allows only the additional preview/dev tooling it needs.
@@ -106,6 +107,12 @@ Workspace scans page through every record/open loop, use stable source IDs and p
 - Trackers have up to eight validated fields, editable/searchable entries and done state. Assistant-proposed trackers remain drafts until the person reviews and confirms them; entry tools can only write existing confirmed trackers. Radar evidence refreshes without overwriting user snoozes/resolutions.
 - New data remains owner-scoped in the existing `records`/`drafts`/profile/settings documents, included in search, server recall, export and account removal. Pending UI writes retain the exact user-scoped request ID/payload for explicit retry; offline changes are never silently queued or reported saved.
 - Stage 3 browser verification passed the role/list/reminder/tracker/quote flows with real AI. The final six-size core regression results are recorded in the release document.
+
+## Bella for any situation (Stage 4)
+
+- Shipped: situation planner (nothing is created until the person confirms), Look it up (only exact passages from sources fetched in that request; model-supplied URLs are ignored), inventory (idempotent adjustments; reorder when on hand ≤ reorder point; lists/draft emails only) and mail-app handoff (never recorded as sent; `providerConfirmed: false`).
+- Not shipped: household routines, meal plans, appointments view, their tailoring shortcuts and the gentle catch-up card. Hidden unless `BELLA_STAGE4_PREVIEW=true` (API) and `VITE_BELLA_STAGE4_PREVIEW=true` (web). Keep both unset outside development verification.
+- Web push stays "not set up yet"; no VAPID keys were generated. No scheduler was created for `scripts/src/reminder-job.ts`.
 
 ## Files and operational notes
 

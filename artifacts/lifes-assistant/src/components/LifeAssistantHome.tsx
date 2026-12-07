@@ -22,6 +22,8 @@ type RecentItem = {
   createdAt: number;
 };
 
+import { toolShipped } from '../lib/featureFlags';
+
 const QUICK_ACTIONS = [
   { id: 'radar', icon: '◌', title: 'Life Radar', detail: 'See the next items that need attention.' },
   { id: 'chat', icon: '✦', title: 'Tell Life’s Assistant', detail: 'Plan, write, or tell it what happened.' },
@@ -42,7 +44,7 @@ const QUICK_ACTIONS = [
   { id: 'inventory', icon: '#', title: 'Inventory', detail: 'Counts, reorder points and supplier drafts.' },
   { id: 'household', icon: '⌂', title: 'Household', detail: 'Routines, meal plans and groceries.' },
   { id: 'appointments', icon: '◷', title: 'Appointments', detail: 'Dated reminders coming up.' },
-];
+].filter((tool) => toolShipped(tool.id));
 
 export default function LifeAssistantHome({
   displayName,

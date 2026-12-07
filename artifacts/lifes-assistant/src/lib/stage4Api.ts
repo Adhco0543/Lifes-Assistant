@@ -25,7 +25,8 @@ export type RoutineRunData = { routineId: string; title: string; missed: string[
 export type Ingredient = { label: string; quantity: number; unit: string; section: string };
 export type MealDay = { day: string; meal: string; servings: number; ingredients: Ingredient[] };
 export type MealPlanData = { weekStart: string; days: MealDay[] };
-export type EmailTone = 'friendly' | 'neutral' | 'firm' | 'formal' | 'apologetic';
+/** Must match the server's email draft tone enum. */
+export type EmailTone = 'professional' | 'friendly' | 'brief' | 'firm' | 'warm';
 export type EmailDraftStatus = 'draft' | 'handed_to_mail_app' | 'marked_sent_by_user';
 export type EmailDraftData = { to: string; subject: string; body: string; tone: EmailTone | string; projectId?: string; status: EmailDraftStatus };
 

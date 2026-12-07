@@ -3,7 +3,7 @@ import { DocumentStore, DocumentStoreError } from "../document-store";
 import { executeLifeAction, lifeLoop, ownRecord, unpackLife } from "../life-service";
 import { id, parse, planSchema, professionalNotice, save, seedFor, zone } from "./schema";
 
-export async function situationAction(store: DocumentStore, action: string, raw: unknown, seed: string) {
+export async function situationAction(store: DocumentStore, action: string, raw: unknown, _seed: string) {
   const uid = store.userId, root = `users/${uid}`;
   if (action === "situation.accept") {
     const p = parse(z.object({ proposalId: id, proposal: planSchema, selectedIds: z.array(id).min(1).max(40), confirmed: z.literal(true) }).strict(), raw);

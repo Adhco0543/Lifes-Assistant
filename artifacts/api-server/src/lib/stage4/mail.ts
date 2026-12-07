@@ -23,7 +23,8 @@ export async function mailAction(store: DocumentStore, action: string, raw: unkn
     if (!data.to || !data.body) throw new DocumentStoreError("Review a recipient and email body first.", 400);
     const handoff = mailtoFor(data as any), sent = action === "email.mark_sent";
     if (!sent && !p.method) throw new DocumentStoreError("Choose how to hand the draft to your mail app.", 400);
-    const status = sent ? "marked_sent_by_user" : p.method === "copy" ? "copied_for_mail_app" : "handed_to_mail_app";
+    // Every handoff method (mail link, share sheet, copy) is one state; the method is kept separately.
+    const status = sent ? "marked_sent_by_user" : "handed_to_mail_app";
     return { record: await save(store, "email_draft", old.id, { ...data, status, handoffMethod: p.method || null, userReportedSent: sent,
       providerConfirmed: false, statusUpdatedAt: Date.now() }, old),
       result: { ...handoff, status, sent: false, userReportedSent: sent, providerConfirmed: false,

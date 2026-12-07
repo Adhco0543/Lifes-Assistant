@@ -1,3 +1,4 @@
+import { toolShipped } from './featureFlags';
 import type { LifeMode } from './lifePreferences';
 
 export const modeConfig: Record<LifeMode, {toolOrder: string[]; examplePrompts: string[]; radarWeights: Record<string, number>; placeholderText: string}> = {
@@ -25,7 +26,7 @@ export function getOrderedTools(profile: {mode?: LifeMode;tool_overrides?: {pinn
   const config = modeConfig[profile?.mode || 'mix'];
   const hidden = new Set(profile?.tool_overrides?.hidden || []);
   const pinned = (profile?.tool_overrides?.pinned || []).filter(id => !hidden.has(id) && config.toolOrder.includes(id));
-  return [...new Set([...pinned, ...config.toolOrder.filter(id => !hidden.has(id))])];
+  return [...new Set([...pinned, ...config.toolOrder.filter(id => !hidden.has(id))])].filter(toolShipped);
 }
 
-export const ALL_MODE_TOOL_IDS = ['radar', 'chat', 'tasks', 'people', 'memory', 'brief', 'search', 'quotes', 'email', 'projects', 'lists', 'reminders', 'trackers', 'materials', 'situations', 'research', 'inventory', 'household', 'appointments'] as const;
+export const ALL_MODE_TOOL_IDS = ['radar', 'chat', 'tasks', 'people', 'memory', 'brief', 'search', 'quotes', 'email', 'projects', 'lists', 'reminders', 'trackers', 'materials', 'situations', 'research', 'inventory', 'household', 'appointments'].filter(toolShipped) as readonly string[];

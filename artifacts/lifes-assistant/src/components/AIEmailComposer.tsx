@@ -28,7 +28,7 @@ export const AIEmailComposer: React.FC<AIEmailComposerProps> = ({ userId }) => {
   const [emailDomainStatus, setEmailDomainStatus] = useState('checking');
   const [hydrated, setHydrated] = useState(false);
   const [received, setReceived] = useState('');
-  const [tone, setTone] = useState('neutral');
+  const [tone, setTone] = useState('professional');
   const [mailOptions, setMailOptions] = useState<MailOptions | null>(null);
   const [mailOptionsError, setMailOptionsError] = useState('');
   const [sendApproved, setSendApproved] = useState(false);

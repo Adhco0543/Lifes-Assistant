@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { firebaseBackend } from '../lib/backend';
 import { buildWorkspaceBrief } from '../lib/focusBrief';
 import GentleCatchup from './life/stage4/GentleCatchup';
+import { STAGE4_PREVIEW } from '../lib/featureFlags';
 
 
 export default function FocusBrief() {
@@ -137,7 +138,7 @@ export default function FocusBrief() {
           </button>
         </header>
 
-        <GentleCatchup />
+        {STAGE4_PREVIEW && <GentleCatchup />}
 
         <section className="status-card">
           <span className={loading ? 'pulse' : 'dot'} />

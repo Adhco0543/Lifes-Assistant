@@ -1,4 +1,37 @@
-# Life's Assistant — stage 3 review candidate
+# Life's Assistant — stage 4 review candidate
+
+## Stage 4: Bella for any situation — 2026-12-06
+
+No publishing, deployment change, old Firebase access, scheduler creation, VAPID key generation or notification-service enrollment occurred. Owner details on `/privacy` and `/terms` are "Whiskey Bent and Hell Bound LLC (WBHB)", `adh@wbhb666.com`.
+
+### Shipped
+
+- **Situation planner** ("Something came up"): proposal → editable review → explicit confirmation → project, tasks, lists, reminders and drafts. Nothing is created before confirmation; a partly invalid selection writes nothing; replays are idempotent.
+- **Look it up**: only exact passages from public HTTPS pages fetched in that request are shown, with the retrieved URL (model-supplied URLs are ignored). Private, HTTP and app-owned destinations are refused before any network access. If nothing can be confirmed, it says so instead of answering.
+- **Inventory**: idempotent stock adjustments, count-edit history, reorder flagged when on hand is at or below the reorder point, low-stock episodes that reopen after restocking, supplier order lists and draft emails. No order or payment is placed.
+- **Mail-app handoff** (Open in mail app / Share / Copy): recorded only as `handed_to_mail_app` or `marked_sent_by_user`, always `providerConfirmed: false`. Never recorded as sent.
+- Fixed during verification: draft tones in the browser did not match the server (new drafts with the default tone were rejected); Copy produced a status the UI did not recognize; a handed-off draft vanished from Inventory before it could be marked sent.
+
+### Not shipped (hidden behind an off-by-default flag)
+
+- Household routines, weekly meal plans, the appointments view, their role-tailoring shortcuts, and the gentle catch-up card (reminder follow-ups). Server: `BELLA_STAGE4_PREVIEW=true`; browser: `VITE_BELLA_STAGE4_PREVIEW=true`. Both unset by default; the server refuses `routine.*`/`meal.*` actions and withholds their assistant tools.
+- Web push remains "not set up yet". `scripts/src/reminder-job.ts` is prepared but no scheduler exists.
+
+### Actual verification
+
+| Check | Result |
+| --- | --- |
+| `pnpm run typecheck` | Passed |
+| `pnpm lint` | Passed, 0 errors / 0 warnings |
+| `pnpm test` | **157 backend/contract + 35 frontend = 192 passed**, 0 failed / 0 skipped |
+| Frontend and API production builds | Passed |
+| `node tests/signed-viewport-smoke.mjs` (real AI, six sizes) | Passed all six sizes. Run before the final mail-draft fixes, which that suite does not exercise |
+| `node tests/bella-stage4-smoke.mjs` (real AI) | Passed: navigation shows shipped screens only; AI situation plan created only after confirmation; inventory adjustment at reorder boundary; Copy handoff then user-reported send, never provider-confirmed; Look it up showed 1 verified passage |
+
+Real AI checks: a situation proposal returned an AI plan (14 items, `source: "ai"`). Look it up for the US federal minimum wage returned an exact passage from dol.gov. Look it up for California landlord entry notice returned **no confirmed passage** (the official page could not be read), so it showed the "do not rely on this" notice instead of an answer. Expect this for some legal questions.
+
+Not verified: real phones, screen readers, real mail apps/share sheets, and the hidden features' screens.
+
 
 ## Stage 3: Bella fits your life — 2026-12-06
 

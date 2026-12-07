@@ -34,6 +34,7 @@ const ResearchView = lazy(() => import('./life/stage4/ResearchView'));
 const InventoryView = lazy(() => import('./life/stage4/InventoryView'));
 const HouseholdView = lazy(() => import('./life/stage4/HouseholdView'));
 import type { OpenLoop } from '../lib/backend';
+import { STAGE4_PREVIEW, toolShipped } from '../lib/featureFlags';
 
 type ViewType =
   | 'home'
@@ -63,7 +64,7 @@ type ViewType =
   | 'appointments'
   | 'onboarding';
 
- const ASSISTANT_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
+ const ASSISTANT_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = ([
   { id: 'home', label: 'Home', icon: '⌂' },
   { id: 'radar', label: 'Life Radar', icon: '◌' },
   { id: 'connections', label: 'Connections', icon: '⌘' },
@@ -81,15 +82,15 @@ type ViewType =
   { id: 'household', label: 'Household', icon: '⌂' },
   { id: 'research', label: 'Look it up', icon: '?' },
   { id: 'receipts', label: 'Action Ledger', icon: '≡' },
-];
+] as Array<{ id: ViewType; label: string; icon: string }>).filter((item) => toolShipped(item.id));
 
-const WORKSPACE_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = [
+const WORKSPACE_ITEMS: Array<{ id: ViewType; label: string; icon: string }> = ([
   { id: 'quotes', label: 'Quotes', icon: '▤' },
   { id: 'materials', label: 'Materials', icon: '▦' },
   { id: 'inventory', label: 'Inventory', icon: '#' },
   { id: 'notes', label: 'Notes', icon: '✎' },
   { id: 'email', label: 'Email drafts', icon: '↗' },
-];
+] as Array<{ id: ViewType; label: string; icon: string }>).filter((item) => toolShipped(item.id));
 
 const VIEW_LABELS: Partial<Record<ViewType, string>> = {
   radar: 'Life Radar',
@@ -653,7 +654,7 @@ export const App: React.FC = () => {
           {currentView === 'situations' && <React.Suspense fallback={<div className="loading" role="status">Loading situations…</div>}><SituationsView /></React.Suspense>}
           {currentView === 'research' && <React.Suspense fallback={<div className="loading" role="status">Loading lookups…</div>}><ResearchView /></React.Suspense>}
           {currentView === 'inventory' && <React.Suspense fallback={<div className="loading" role="status">Loading inventory…</div>}><InventoryView /></React.Suspense>}
-          {(currentView === 'household' || currentView === 'appointments') && <React.Suspense fallback={<div className="loading" role="status">Loading household…</div>}><HouseholdView key={currentView} initialTab={currentView === 'appointments' ? 'appointments' : 'routines'} /></React.Suspense>}
+          {STAGE4_PREVIEW && (currentView === 'household' || currentView === 'appointments') && <React.Suspense fallback={<div className="loading" role="status">Loading household…</div>}><HouseholdView key={currentView} initialTab={currentView === 'appointments' ? 'appointments' : 'routines'} /></React.Suspense>}
         </section>
       </main>
 

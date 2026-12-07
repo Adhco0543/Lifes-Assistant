@@ -1,3 +1,4 @@
+import { stage4PreviewEnabled } from "./flags";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { DocumentStore, DocumentStoreError } from "../document-store";
@@ -17,6 +18,7 @@ export async function resetRoutine(store: DocumentStore, recordId: string, now: 
   return (await store.getDocument(old.path))!;
 }
 export async function sweepRoutines(uid: string, now = Date.now()) {
+  if (!stage4PreviewEnabled()) return { reset: 0 };
   return new DocumentStore(uid).transaction(async store => {
     let reset = 0;
     for await (const doc of store.matchingLifeDocuments({ kind: "routine", status: "active", dueBefore: now })) {

@@ -5,7 +5,7 @@ import { useLife } from '../LifeContext';
 import type { LifeRecord } from '../../../lib/lifeApi';
 import { buildMailto, canShare, draftProblems, plainDraft, type EmailDraftData, type EmailTone } from '../../../lib/stage4Api';
 
-export const TONES: Array<[EmailTone, string]> = [['friendly', 'Friendly'], ['neutral', 'Neutral'], ['formal', 'Formal'], ['firm', 'Firm but polite'], ['apologetic', 'Apologetic']];
+export const TONES: Array<[EmailTone, string]> = [['professional', 'Professional'], ['friendly', 'Friendly'], ['brief', 'Brief'], ['firm', 'Firm but polite'], ['warm', 'Warm']];
 
 const STATUS_COPY: Record<string, string> = {
   draft: 'Draft, not sent',
@@ -21,7 +21,7 @@ export default function MailDraftReviewer({ record, projectId, onSaved }: { reco
   const [to, setTo] = useState(record?.data.to || '');
   const [subject, setSubject] = useState(record?.data.subject || '');
   const [body, setBody] = useState(record?.data.body || '');
-  const [tone, setTone] = useState<string>(record?.data.tone || 'neutral');
+  const [tone, setTone] = useState<string>(record?.data.tone || 'professional');
   const [approved, setApproved] = useState(false);
   const [method, setMethod] = useState<Method>('mailto');
   const [busy, setBusy] = useState(false);

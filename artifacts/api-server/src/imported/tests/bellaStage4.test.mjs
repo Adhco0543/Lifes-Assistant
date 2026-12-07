@@ -16,8 +16,24 @@ const run = (name, fn) => test(name, { skip: !safe }, fn);
 let pool;
 const owners = [];
 const fixture = () => { const uid = "test_db_" + randomUUID().replaceAll("-", ""); owners.push(uid); return new DocumentStore(uid); };
-const records = async (store, kind) => (await readLifeRecords(store, kind)).records;
+const records = async (store, kind) => {
+  if (kind === "events") {
+    const events = []; for await (const doc of store.allDocuments(`users/${store.userId}/events`)) events.push({ id: doc.id, data: doc.data });
+    return events;
+  }
+  if (["task", "project"].includes(kind)) {
+    const found = []; for await (const doc of store.allDocuments(`users/${store.userId}/records`)) if (doc.data.kind === kind) found.push({ id: doc.id, data: doc.data.data });
+    return found;
+  }
+  return (await readLifeRecords(store, kind)).records;
+};
 const command = (store, action, payload, requestId = randomUUID()) => lifeCommand(store.userId, action, payload, requestId);
+/** Household routines and meal plans are hidden by default; their tests opt in explicitly. */
+const withPreview = fn => async () => {
+  const previous = process.env.BELLA_STAGE4_PREVIEW;
+  process.env.BELLA_STAGE4_PREVIEW = "true";
+  try { await fn(); } finally { if (previous === undefined) delete process.env.BELLA_STAGE4_PREVIEW; else process.env.BELLA_STAGE4_PREVIEW = previous; }
+};
 
 before(async () => { if (safe) ({ pool } = await import("@workspace/db")); });
 after(async () => {
@@ -88,6 +104,11 @@ run("mail-app handoff and user-reported send are never recorded as provider-sent
   assert.equal(marked.record.data.status, "marked_sent_by_user");
   assert.equal(marked.record.data.userReportedSent, true);
   assert.equal(marked.record.data.providerConfirmed, false);
+  const copied = await command(store, "email.save", { ...draft, subject: "Copied update" });
+  const copyHandoff = await command(store, "email.handoff", { draftId: copied.record.id, confirmed: true, method: "copy" });
+  assert.equal(copyHandoff.record.data.status, "handed_to_mail_app");
+  assert.equal(copyHandoff.record.data.handoffMethod, "copy");
+  assert.equal(copyHandoff.record.data.providerConfirmed, false);
   assert.throws(() => mailtoFor({ to: "recipient@example.invalid\r\nBcc: bad@example.invalid", subject: "X", body: "Y" }));
   const long = mailtoFor({ ...draft, body: "x".repeat(2200) });
   assert.equal(long.url, null);
@@ -133,7 +154,7 @@ run("inventory is owner-isolated and count edits retain adjustment history", asy
   assert.equal(history[0].data.reason, "Count edited in inventory");
 });
 
-run("weekly meal plans make a deterministic aggregated grocery list", async () => {
+run("weekly meal plans make a deterministic aggregated grocery list", withPreview(async () => {
   const store = fixture(), plan = await command(store, "meal.save", { weekStart: "2026-12-07", days: [
     { day: "2026-12-07", meal: "Fictional meal one", servings: 2, ingredients: [{ label: "Rice", quantity: 1, unit: "kg", section: "Pantry" }] },
     { day: "2026-12-08", meal: "Fictional meal two", servings: 2, ingredients: [{ label: "Rice", quantity: 0.5, unit: "kg", section: "Pantry" }] },
@@ -145,9 +166,9 @@ run("weekly meal plans make a deterministic aggregated grocery list", async () =
   assert.equal(first.record.data.items[0].quantity, 1.5);
   assert.equal(first.record.data.isEstimate, true);
   assert.ok(first.record.data.assumptions.some(text => text.includes("allergies")));
-});
+}));
 
-run("household routines reset once on due time and retain skipped items for catch-up", async () => {
+run("household routines reset once on due time and retain skipped items for catch-up", withPreview(async () => {
   const store = fixture(), yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 16);
   const saved = await command(store, "routine.save", { title: "Fictional morning routine", timeZone: "America/Los_Angeles", localDateTime: yesterday, repeat: "daily", weekDays: [],
     items: [{ id: "water", label: "Water plants", checked: false }, { id: "keys", label: "Find keys", checked: true }] });
@@ -160,9 +181,18 @@ run("household routines reset once on due time and retain skipped items for catc
   assert.deepEqual(runs[0].data.missed, ["Water plants"]);
   assert.ok(current.data.items.every(item => !item.checked));
   assert.ok(current.data.nextAt > now);
+}));
+
+run("unshipped household routines and meal plans are refused while the preview flag is off", async () => {
+  assert.notEqual(process.env.BELLA_STAGE4_PREVIEW, "true");
+  const store = fixture();
+  await assert.rejects(command(store, "routine.save", { title: "Hidden", timeZone: "UTC", localDateTime: "2026-12-08T09:00", repeat: "daily", weekDays: [], items: [{ label: "Sweep", checked: false }] }), /not available yet/);
+  await assert.rejects(command(store, "meal.save", { weekStart: "2026-12-07", days: [{ day: "2026-12-07", meal: "Simple", servings: 1, ingredients: [] }] }), /not available yet/);
+  assert.deepEqual(await sweepRoutines(store.userId), { reset: 0 });
+  assert.equal((await records(store, "routine")).length, 0);
 });
 
-run("new Stage 4 records are included in owner export and deletion", async () => {
+run("new Stage 4 records are included in owner export and deletion", withPreview(async () => {
   const store = fixture();
   await command(store, "inventory.save", { title: "Export inventory", items: [{ label: "Bolts", onHand: 1, unit: "box", reorderAt: 2, orderAmount: 1, supplier: "", cost: null, location: "" }] });
   await command(store, "routine.save", { title: "Export routine", timeZone: "UTC", localDateTime: "2026-12-08T09:00", repeat: "daily", weekDays: [], items: [{ label: "Sweep", checked: false }] });
@@ -172,7 +202,7 @@ run("new Stage 4 records are included in owner export and deletion", async () =>
   for (const kind of ["inventory", "routine", "meal_plan", "email_draft"]) assert.ok(json.includes(`"${kind}"`), kind);
   await deleteAccountData({ uid: store.userId, email: "", displayName: "", emailVerified: false }, async () => {});
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM user_documents WHERE user_id=$1", [store.userId])).rows[0].n, 0);
-});
+}));
 
 test("local-time recurrence keeps its wall clock over DST", () => {
   const daily = { localDateTime: "2026-03-07T09:00", timeZone: "America/Los_Angeles", repeat: "daily" };

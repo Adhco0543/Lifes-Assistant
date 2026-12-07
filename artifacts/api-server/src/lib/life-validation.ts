@@ -49,6 +49,9 @@ export const setupSchema = z.object({
 }).strict();
 export type Setup = z.infer<typeof setupSchema>;
 export const toolIds = new Set(["radar", "chat", "tasks", "people", "memory", "brief", "search", "quotes", "email", "projects", "materials", "lists", "reminders", "trackers", "situations", "research", "inventory", "household", "appointments"]);
+/** Household and appointments shortcuts are only offered while the unshipped preview flag is on. */
+const previewToolIds = new Set(["household", "appointments"]);
+const offeredTool = (tool: string) => toolIds.has(tool) && (process.env.BELLA_STAGE4_PREVIEW === "true" || !previewToolIds.has(tool));
 export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new DocumentStoreError("Please check the input: " + result.error.issues[0]?.message, 400);
@@ -58,8 +61,8 @@ export function cleanSetup(value: unknown): Setup {
   const candidate = value && typeof value === "object" && !Array.isArray(value) ? { ...value } as Record<string, unknown> : value;
   if (candidate && typeof candidate === "object") delete (candidate as Record<string, unknown>).confirmedAt;
   const setup = parse(setupSchema, candidate);
-  setup.toolOrder = [...new Set(setup.toolOrder.filter(tool => toolIds.has(tool)))];
-  setup.hiddenTools = [...new Set(setup.hiddenTools.filter(tool => toolIds.has(tool) && !["chat", "radar", "search"].includes(tool)))];
+  setup.toolOrder = [...new Set(setup.toolOrder.filter(offeredTool))];
+  setup.hiddenTools = [...new Set(setup.hiddenTools.filter(tool => offeredTool(tool) && !["chat", "radar", "search"].includes(tool)))];
   for (const tracker of setup.starterTrackers) parse(trackerSchema, { ...tracker, confirmed: true });
   return setup;
 }

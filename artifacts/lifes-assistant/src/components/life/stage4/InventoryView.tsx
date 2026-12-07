@@ -27,7 +27,8 @@ export default function InventoryView() {
   const selected = inventories.find((i) => i.id === selectedId) || inventories[0] || null;
 
   const history = useMemo(() => ((snapshot?.records.inventory_adjustment || []) as LifeRecord<InventoryAdjustmentData>[]).filter((h) => h.data.inventoryId === selected?.id).sort((a, b) => b.createdAt - a.createdAt).slice(0, 12), [snapshot, selected?.id]);
-  const drafts = useMemo(() => ((snapshot?.records.email_draft || []) as LifeRecord<EmailDraftData>[]).filter((d) => d.data.status === 'draft').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3), [snapshot]);
+  // Keep handed-off drafts visible so the person can still mark them sent themselves.
+  const drafts = useMemo(() => ((snapshot?.records.email_draft || []) as LifeRecord<EmailDraftData>[]).filter((d) => d.data.status !== 'marked_sent_by_user').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3), [snapshot]);
 
   const items = (selected?.data.items || []).filter((i) => filter === 'all' ? true : filter === 'low' ? i.onHand <= i.reorderAt : i.onHand > i.reorderAt);
   const lowCount = (selected?.data.items || []).filter((i) => i.onHand <= i.reorderAt).length;

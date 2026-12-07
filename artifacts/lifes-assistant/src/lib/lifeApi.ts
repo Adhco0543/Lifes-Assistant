@@ -1,4 +1,5 @@
 import { authenticatedFetch } from './authenticatedFetch';
+import { toolShipped } from './featureFlags';
 
 export type LifeKind = 'list' | 'reminder' | 'reminder_occurrence' | 'tracker' | 'tracker_entry'
   | 'inventory' | 'inventory_adjustment' | 'routine' | 'routine_run' | 'meal_plan' | 'email_draft' | 'project';
@@ -27,7 +28,7 @@ export type Setup = {
   radarFocus: string[]; tone: Tone; placeholderText: string;
 };
 
-export const TOOL_IDS = ['radar', 'chat', 'tasks', 'lists', 'reminders', 'trackers', 'materials', 'quotes', 'email', 'people', 'projects', 'memory', 'brief', 'search', 'situations', 'research', 'inventory', 'household', 'appointments'] as const;
+export const TOOL_IDS = ['radar', 'chat', 'tasks', 'lists', 'reminders', 'trackers', 'materials', 'quotes', 'email', 'people', 'projects', 'memory', 'brief', 'search', 'situations', 'research', 'inventory', 'household', 'appointments'].filter(toolShipped) as readonly string[];
 export const TOOL_LABELS: Record<string, string> = {
   radar: 'Life Radar', chat: 'Chat', tasks: 'Tasks', lists: 'Lists', reminders: 'Reminders', trackers: 'Trackers', materials: 'Materials',
   quotes: 'Quotes', email: 'Email drafts', people: 'People', projects: 'Projects', memory: 'Memory', brief: 'Focus Brief', search: 'Search',
@@ -178,7 +179,10 @@ export const ROLE_EXAMPLES: Array<{ id: string; label: string; text: string; mat
 
 export function buildPreset(role: string, mode: Setup['mode']): Setup {
   const found = ROLE_EXAMPLES.find((example) => example.match.test(role)) || (mode === 'business' ? ROLE_EXAMPLES[0] : ROLE_EXAMPLES[3]);
-  return { version: 1, roleText: role, mode, ...JSON.parse(JSON.stringify(found.preset)) };
+  const preset = JSON.parse(JSON.stringify(found.preset));
+  preset.toolOrder = preset.toolOrder.filter(toolShipped);
+  preset.hiddenTools = preset.hiddenTools.filter(toolShipped);
+  return { version: 1, roleText: role, mode, ...preset };
 }
 
 export function normalizeSetup(value: any, role = '', mode: Setup['mode'] = 'mix'): Setup {
