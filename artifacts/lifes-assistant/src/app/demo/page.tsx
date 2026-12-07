@@ -25,6 +25,12 @@ const radarByMode: Record<Mode, RadarItem[]> = {
   ],
 };
 
+const demoDrafts: Partial<Record<string, string>> = {
+  jamie: 'Hi Jamie, Saturday at 2:00 PM works for me.\nLooking forward to it.',
+  quote: 'Hi, I’m putting together the quote for the kitchen refresh, including cabinets and trim. I’ll confirm labor and the two-day site window before sharing the final estimate.',
+  visit: 'Hi, I’m confirming tomorrow’s site visit. I’ll send over our arrival window once it’s confirmed.',
+};
+
 function sampleReply(mode: Mode) {
   if (mode === 'business') {
     return `You have two business loops to handle: finish the kitchen quote and confirm tomorrow’s site visit. I’d start with the site confirmation because the client is waiting, then finish the quote while the notes are fresh.`;
@@ -46,7 +52,7 @@ export default function PublicDemoPage() {
   const [activeTool, setActiveTool] = useState('Life Radar');
   const [expandedId, setExpandedId] = useState('');
   const [draftingId, setDraftingId] = useState('');
-  const [draftText, setDraftText] = useState('Hi Jamie — Saturday at 2:00 PM works for me.\nLooking forward to it.');
+  const [draftText, setDraftText] = useState('');
   const [editingDraft, setEditingDraft] = useState(false);
   const [handledIds, setHandledIds] = useState<string[]>([]);
   const [toast, setToast] = useState('');
@@ -82,7 +88,8 @@ export default function PublicDemoPage() {
     window.setTimeout(() => document.getElementById(`loop-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
   };
 
-  const startDraft = (id: string) => {
+  const startDraft = (id: string, sample: string) => {
+    setDraftText(sample);
     setExpandedId(id);
     setDraftingId(id);
     setEditingDraft(false);
@@ -159,6 +166,7 @@ export default function PublicDemoPage() {
               {radarItems.map((item, i) => {
                 const expanded = expandedId === item.id;
                 const drafting = draftingId === item.id;
+                const sample = demoDrafts[item.id];
                 const handled = handledIds.includes(item.id);
                 return (
                   <article id={`loop-${item.id}`} key={item.id} className={`loop ${expanded ? 'expanded' : ''} ${handled ? 'handled' : ''}`} style={{ animationDelay: `${i * 45}ms` }}>
@@ -169,7 +177,7 @@ export default function PublicDemoPage() {
                       <div><small>CONTEXT</small><p>{item.context}</p></div>
                       <div><small>SUGGESTED NEXT ACTION</small><p>{item.next}</p></div>
                       <div className="loop-actions">
-                        <button className="primary" onClick={() => startDraft(item.id)}>Draft reply</button>
+                        {sample && <button className="primary" onClick={() => startDraft(item.id, sample)}>Draft reply</button>}
                         <button onClick={() => finishLoop(item.id)}>Mark done</button>
                       </div>
                       {drafting && <div className="draft-panel">
