@@ -25,11 +25,16 @@ const radarByMode: Record<Mode, RadarItem[]> = {
   ],
 };
 
-function sampleReply(mode: Mode) {
-  if (mode === 'business') {
-    return `You have two business loops to handle: finish the kitchen quote and confirm tomorrow’s site visit. I’d start with the site confirmation because the client is waiting, then finish the quote while the notes are fresh.`;
-  }
-  return `You have two loose ends this week: reply to Jamie about Saturday and pick up the groceries on your saved list. Jamie has been waiting three days, so I’d handle that first.`;
+const demoDrafts: Partial<Record<string, string>> = {
+  jamie: 'Hi Jamie, Saturday at 2:00 PM works for me.\nLooking forward to it.',
+  quote: 'Hi, I’m putting together the quote for the kitchen refresh, including cabinets and trim. I’ll confirm labor and the two-day site window before sharing the final estimate.',
+  visit: 'Hi, I’m confirming tomorrow’s site visit. I’ll send over our arrival window once it’s confirmed.',
+};
+
+function sampleReply(openItems: RadarItem[]) {
+  if (!openItems.length) return 'Everything in this sample workspace is handled.';
+  const count = openItems.length;
+  return `You have ${count} ${count === 1 ? 'item' : 'items'} still open. Next up: ${openItems[0].title}.`;
 }
 
 export default function PublicDemoPage() {
@@ -46,16 +51,25 @@ export default function PublicDemoPage() {
   const [activeTool, setActiveTool] = useState('Life Radar');
   const [expandedId, setExpandedId] = useState('');
   const [draftingId, setDraftingId] = useState('');
-  const [draftText, setDraftText] = useState('Hi Jamie — Saturday at 2:00 PM works for me.\nLooking forward to it.');
+  const [draftText, setDraftText] = useState('');
   const [editingDraft, setEditingDraft] = useState(false);
   const [handledIds, setHandledIds] = useState<string[]>([]);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ message: string; undoId?: string } | null>(null);
   const [awayOpen, setAwayOpen] = useState(true);
   const [chatPrompt, setChatPrompt] = useState('');
   const [transitioning, setTransitioning] = useState(false);
 
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
   const tools = toolsByMode[mode];
   const radarItems = radarByMode[mode];
+  const openItems = radarItems.filter(({ id }) => !handledIds.includes(id));
+  const nextItem = openItems[0];
+  const waitingCount = openItems.filter(({ state }) => state.startsWith('WAITING')).length;
 
   const switchMode = (nextMode: Mode) => {
     if (nextMode === mode) return;
@@ -64,8 +78,7 @@ export default function PublicDemoPage() {
     setActiveTool('Life Radar');
     setExpandedId('');
     setDraftingId('');
-    setHandledIds([]);
-    setToast('');
+    setChatPrompt('');
     window.setTimeout(() => setTransitioning(false), 360);
   };
 
@@ -75,14 +88,17 @@ export default function PublicDemoPage() {
     window.setTimeout(() => document.getElementById('demo-chat')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
   };
 
-  const reviewFirstLoop = () => {
-    const id = radarItems[0].id;
+  const reviewNextLoop = () => {
+    if (!nextItem) return;
+    const id = nextItem.id;
+    setActiveTool('Life Radar');
     setExpandedId(id);
     setDraftingId('');
     window.setTimeout(() => document.getElementById(`loop-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
   };
 
-  const startDraft = (id: string) => {
+  const startDraft = (id: string, sample: string) => {
+    setDraftText(sample);
     setExpandedId(id);
     setDraftingId(id);
     setEditingDraft(false);
@@ -92,14 +108,25 @@ export default function PublicDemoPage() {
     setHandledIds((items) => items.includes(id) ? items : [...items, id]);
     setExpandedId('');
     setDraftingId('');
-    setToast(message);
-    window.setTimeout(() => setToast(''), 8000);
+    setToast({ message, undoId: id });
   };
 
   const undoHandled = (id: string) => {
     setHandledIds((items) => items.filter((item) => item !== id));
-    setExpandedId(id);
-    setToast('');
+    if (radarItems.some((item) => item.id === id)) {
+      setExpandedId(id);
+      setDraftingId('');
+    }
+    setToast(null);
+  };
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(draftText);
+      setToast({ message: 'Draft copied. Nothing was sent.' });
+    } catch {
+      setToast({ message: 'Clipboard unavailable. Use Edit to select and copy the draft manually.' });
+    }
   };
 
   return (
@@ -127,16 +154,16 @@ export default function PublicDemoPage() {
           <div className="top-title">{activeTool}<small>Sample workspace</small></div>
           <span className="preview-pill"><i /> Read-only demo</span>
         </header>
-        <div className="status-strip"><span className="pulse" />Assistant is watching <strong>{2 - handledIds.length} open loops</strong><span>·</span><strong>{handledIds.includes(radarItems[0].id) ? 0 : 1} waiting on you</strong></div>
+        <div className="status-strip"><span className="pulse" />Assistant is watching <strong>{openItems.length} open {openItems.length === 1 ? 'loop' : 'loops'}</strong><span>·</span><strong>{waitingCount} waiting on you</strong></div>
 
         <div className="content">
           <section className="away-card">
             <button onClick={() => setAwayOpen((open) => !open)} aria-expanded={awayOpen}>
               <span className="away-icon">↻</span>
-              <span><small>WHILE YOU WERE AWAY</small><strong>{mode === 'business' ? 'Quote notes are still waiting · site confirmation is ready' : '1 draft ready for Jamie · your saved list is still open'}</strong></span>
+              <span><small>WHILE YOU WERE AWAY</small><strong>{nextItem ? `Next up: ${nextItem.title}` : 'You’re caught up in this mode'}</strong></span>
               <b>{awayOpen ? 'Hide' : 'Show'}⌄</b>
             </button>
-            {awayOpen && <div className="away-detail"><span>✓</span><p>{mode === 'business' ? 'The assistant kept the quote context together and prepared the next action.' : 'The assistant kept Jamie’s message and your suggested reply together.'}</p><button onClick={reviewFirstLoop}>Review now →</button></div>}
+            {awayOpen && <div className="away-detail"><span>✓</span><p>{nextItem?.next ?? 'All sample items in this mode are handled.'}</p>{nextItem && <button onClick={reviewNextLoop}>Review now →</button>}</div>}
           </section>
 
           <div className="intro">
@@ -154,11 +181,12 @@ export default function PublicDemoPage() {
           <div className="privacy-note"><span>✓</span><div><strong>Sample data only</strong><small>This public preview doesn’t connect to anyone’s account or show saved conversations.</small></div></div>
 
           <section className={`radar ${transitioning ? 'mode-changing' : ''}`}>
-            <div className="section-head"><div><div className="eyebrow">LIFE RADAR</div><h2>What needs your attention?</h2></div><div className="open-count"><strong>{2 - handledIds.length}</strong><small>open loops</small></div></div>
+            <div className="section-head"><div><div className="eyebrow">LIFE RADAR</div><h2>What needs your attention?</h2></div><div className="open-count"><strong>{openItems.length}</strong><small>open {openItems.length === 1 ? 'loop' : 'loops'}</small></div></div>
             <div className="radar-list">
               {radarItems.map((item, i) => {
                 const expanded = expandedId === item.id;
                 const drafting = draftingId === item.id;
+                const sample = demoDrafts[item.id];
                 const handled = handledIds.includes(item.id);
                 return (
                   <article id={`loop-${item.id}`} key={item.id} className={`loop ${expanded ? 'expanded' : ''} ${handled ? 'handled' : ''}`} style={{ animationDelay: `${i * 45}ms` }}>
@@ -169,15 +197,15 @@ export default function PublicDemoPage() {
                       <div><small>CONTEXT</small><p>{item.context}</p></div>
                       <div><small>SUGGESTED NEXT ACTION</small><p>{item.next}</p></div>
                       <div className="loop-actions">
-                        <button className="primary" onClick={() => startDraft(item.id)}>Draft reply</button>
+                        {sample && <button className="primary" onClick={() => startDraft(item.id, sample)}>Draft reply</button>}
                         <button onClick={() => finishLoop(item.id)}>Mark done</button>
                       </div>
                       {drafting && <div className="draft-panel">
                         <small>DRAFT</small>
                         {editingDraft ? <textarea value={draftText} onChange={(event) => setDraftText(event.target.value)} aria-label="Edit reply draft" /> : <p>{draftText}</p>}
                         <div className="draft-actions">
-                          <button className="primary" onClick={() => finishLoop(item.id, 'Marked as sent (demo)')}>Send</button>
-                          <button onClick={async () => { try { await navigator.clipboard.writeText(draftText); finishLoop(item.id, 'Reply copied'); } catch { setToast('Clipboard unavailable. Use Edit to select and copy the draft manually.'); } }}>Copy</button>
+                          <button className="primary" onClick={() => finishLoop(item.id, 'Demo complete. No email was sent.')}>Simulate send</button>
+                          <button onClick={copyDraft}>Copy</button>
                           <button onClick={() => setEditingDraft(true)}>Edit</button>
                           <button onClick={() => { setDraftingId(''); setEditingDraft(false); }}>Cancel</button>
                         </div>
@@ -190,7 +218,7 @@ export default function PublicDemoPage() {
             </div>
           </section>
 
-          {toast && <div className="toast" role="status"><span>{toast}</span>{handledIds.includes('jamie') && <button onClick={() => undoHandled('jamie')}>Undo</button>}</div>}
+          {toast && <div className="toast" role="status"><span>{toast.message}</span>{toast.undoId && <button onClick={() => { if (toast.undoId) undoHandled(toast.undoId); }}>Undo</button>}</div>}
 
           <section className={`tools ${transitioning ? 'mode-changing' : ''}`}>
             <div className="section-head"><div><div className="eyebrow">YOUR TOOLS</div><h2>Start with what matters</h2></div><span className="mode-caption">{mode === 'business' ? 'Business mode' : 'Everyday mode'}</span></div>
@@ -205,7 +233,7 @@ export default function PublicDemoPage() {
           {chatPrompt && <section className="chat-panel" id="demo-chat">
             <div className="chat-head"><span className="assistant-avatar">✦</span><div><strong>Life’s Assistant</strong><small>Sample conversation</small></div><button onClick={() => setChatPrompt('')} aria-label="Close sample chat">×</button></div>
             <div className="user-message">{chatPrompt}</div>
-            <div className="assistant-message">{sampleReply(mode)}<div><button onClick={() => setExpandedId(radarItems[0].id)}>Show me the first item →</button></div></div>
+            <div className="assistant-message">{sampleReply(openItems)}{nextItem && <div><button onClick={reviewNextLoop}>Show me the next open item →</button></div>}</div>
           </section>}
 
           <footer><span>Life’s Assistant</span><span>Preview link · no account needed</span><a href="/">Open sign-in page →</a></footer>
